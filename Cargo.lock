@@ -904,7 +904,7 @@ dependencies = [
 [[package]]
 name = "egui-material3"
 version = "0.0.10"
-source = "git+https://github.com/freeknet/egui-material3?rev=d2e6a9116af7a60a9258e3eaa3718d6d0ef4cbdf#d2e6a9116af7a60a9258e3eaa3718d6d0ef4cbdf"
+source = "git+https://github.com/freeknet/egui-material3?rev=0fbcbe84782e77c27d102da6c1c06dcc5c495612#0fbcbe84782e77c27d102da6c1c06dcc5c495612"
 dependencies = [
  "base64 0.22.1",
  "eframe",
