@@ -35,6 +35,13 @@ pub struct State {
     pub query: String,
     /// The highlighted match, by position in the filtered list.
     pub selected: usize,
+    /// What had the keyboard focus when it opened (outer `None`: not yet
+    /// noted), to hand it back on closing.
+    pub return_to: Option<Option<egui::Id>>,
+    /// Handing the focus back: to whom, and for how many more frames to
+    /// ask (a pass egui runs twice replays the Escape that closed it,
+    /// which drops the focus again).
+    pub handing_back: Option<(egui::Id, u8)>,
 }
 
 impl State {
@@ -87,6 +94,14 @@ pub fn commands(app: &App) -> Vec<Command<Action>> {
 
 /// Draws the palette while it is open; Ctrl+K opens it from anywhere.
 pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
+    if let Some((id, frames)) = app.commands.handing_back.take()
+        && !app.commands.open
+        && frames > 0
+        && !ctx.memory(|m| m.has_focus(id))
+    {
+        ctx.memory_mut(|m| m.request_focus(id));
+        app.commands.handing_back = Some((id, frames - 1));
+    }
     let chord = super::keymap::chord("palette", app.keymap);
     let toggle = chord.is_some_and(|chord| ctx.input_mut(|input| input.consume_shortcut(&chord)));
     if toggle && !app.settings_open {
@@ -97,7 +112,11 @@ pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
         }
     }
     if !app.commands.open {
+        hand_back(&mut app.commands, ctx);
         return;
+    }
+    if app.commands.return_to.is_none() {
+        app.commands.return_to = Some(ctx.memory(egui::Memory::focused));
     }
     let all = commands(app);
     let matches = crate::command_palette::filter(&all, &app.commands.query);
@@ -187,6 +206,18 @@ pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
         actions.push(action);
     } else if response.should_close() {
         state.open = false;
+    }
+    if !state.open {
+        hand_back(state, ctx);
+    }
+}
+
+/// Closed: the keyboard goes back to what it was on when the palette
+/// opened.
+fn hand_back(state: &mut State, ctx: &egui::Context) {
+    if let Some(Some(id)) = state.return_to.take() {
+        ctx.memory_mut(|m| m.request_focus(id));
+        state.handing_back = Some((id, 2));
     }
 }
 

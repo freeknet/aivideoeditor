@@ -973,6 +973,25 @@ pub fn icon_btn(ui: &mut Ui, theme: &Palette, glyph: char, label: &str, keys: &s
     material_icon_button(ui, theme, glyph, label, keys, None, theme::CONTROL_HEIGHT)
 }
 
+/// Hands the keyboard focus to the first control drawn in `ui` after this
+/// call: call it at the top of a dialog's or menu's contents as it opens,
+/// so the keyboard lands inside it rather than staying on (or losing track
+/// of) whatever opened it. Returns whether it could: not while `ui` is laid
+/// out unseen (a popup's first frame), whose controls take no focus; keep
+/// asking until it does.
+pub fn focus_first_after(ui: &Ui) -> bool {
+    if ui.is_sizing_pass() || !ui.is_visible() || !ui.is_enabled() {
+        return false;
+    }
+    ui.ctx().memory_mut(|m| {
+        if let Some(id) = m.focused() {
+            m.surrender_focus(id);
+        }
+        m.move_focus(egui::FocusDirection::Next);
+    });
+    true
+}
+
 /// Gives `response` the name a screen reader says, in place of its visible
 /// label: for a control whose label repeats down a list ("Draft" on every
 /// row), so each says what it acts on.
@@ -1778,8 +1797,19 @@ impl Menu<'_> {
         let ctx = self.anchor.ctx.clone();
         let key = self.id.with("open");
         let mut open = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false);
+        let pending = self.id.with("focus-first");
         if self.anchor.clicked() {
             open = !open;
+            // Opened from the keyboard (Enter or Space on its button), the
+            // focus moves to the first entry.
+            let by_keyboard = !self.anchor.clicked_by(egui::PointerButton::Primary);
+            ctx.data_mut(|d| {
+                if open && by_keyboard {
+                    d.insert_temp(pending, true);
+                } else {
+                    d.remove::<bool>(pending);
+                }
+            });
         }
         let (anchor_corner, menu_corner) = match (self.above, self.end) {
             (false, false) => (Corner::BottomLeft, Corner::TopLeft),
@@ -1800,7 +1830,14 @@ impl Menu<'_> {
             .y_offset(if self.above { -self.gap } else { self.gap })
             .close_behavior(self.close)
             .style(style)
-            .show_with(&ctx, add_contents);
+            .show_with(&ctx, |ui| {
+                if ui.ctx().data(|d| d.get_temp::<bool>(pending)) == Some(true)
+                    && focus_first_after(ui)
+                {
+                    ui.ctx().data_mut(|d| d.remove::<bool>(pending));
+                }
+                add_contents(ui)
+            });
         ctx.data_mut(|d| d.insert_temp(key, open));
         shown.map(|inner| inner.inner)
     }
@@ -1818,20 +1855,40 @@ pub fn context_menu<R>(response: &Response, add_contents: impl FnOnce(&mut Ui) -
     // the focus, but not on the Menu key: open it there the same way, under
     // the control's bottom-left corner, by writing the anchor the library
     // keeps while its context menu is open.
-    if response.has_focus()
+    let menu_key = response.has_focus()
         && response
             .ctx
-            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
-    {
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu));
+    if menu_key {
         let at = response.rect.left_bottom();
         response
             .ctx
             .data_mut(|d| d.insert_temp(id.with("context_menu_at"), at));
     }
-    egui_material3::MaterialMenu::context(id)
+    // Opened from the keyboard, the focus moves to its first entry, so the
+    // arrows and Enter work in it at once; closing hands it back.
+    let pending = id.with("focus-first");
+    let by_keyboard = menu_key
+        || (response.has_focus()
+            && response
+                .ctx
+                .input(|i| i.modifiers.shift_only() && i.key_pressed(egui::Key::F10)));
+    if by_keyboard {
+        response.ctx.data_mut(|d| d.insert_temp(pending, true));
+    }
+    let shown = egui_material3::MaterialMenu::context(id)
         .style(style)
-        .show_context_with(response, add_contents)
-        .map(|inner| inner.inner)
+        .show_context_with(response, |ui| {
+            if ui.ctx().data(|d| d.get_temp::<bool>(pending)) == Some(true) && focus_first_after(ui)
+            {
+                ui.ctx().data_mut(|d| d.remove::<bool>(pending));
+            }
+            add_contents(ui)
+        });
+    if shown.is_none() {
+        response.ctx.data_mut(|d| d.remove::<bool>(pending));
+    }
+    shown.map(|inner| inner.inner)
 }
 
 /// A row in a menu that opens a nested Material 3 submenu (on hover, a
