@@ -119,6 +119,14 @@ pub fn name_for_screen_readers(response: &Response, text: &str) {
         if node.description().is_none() {
             node.set_description(text);
         }
+        // A surface that answers a click but never said what it is (an
+        // `interact` with a tooltip) is a button to a screen reader, not
+        // an unknown thing.
+        if node.role() == egui::accesskit::Role::Unknown
+            && node.supports_action(egui::accesskit::Action::Click)
+        {
+            node.set_role(egui::accesskit::Role::Button);
+        }
         if node.role() != egui::accesskit::Role::Label
             && node.labelled_by().is_empty()
             && node.label().is_none_or(str::is_empty)

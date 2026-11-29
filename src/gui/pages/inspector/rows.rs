@@ -144,6 +144,9 @@ pub(super) fn link(ui: &mut Ui, palette: &Palette, value: &str) -> egui::Respons
             .sense(Sense::click())
             .wrap(),
     );
+    // It goes somewhere when clicked or on Enter: a link, not plain text,
+    // to a screen reader.
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Link, true, value));
     if response.hovered() {
         let r = response.rect;
         ui.painter()

@@ -241,6 +241,9 @@ pub(super) fn draw(
                     c.meaning(),
                     order.label().to_lowercase()
                 ));
+            // A column heading that sorts: a button named for what it does.
+            let name = format!("Sort by {}", order.label().to_lowercase());
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
             if resp.hovered() {
                 color = theme.text;
             }
