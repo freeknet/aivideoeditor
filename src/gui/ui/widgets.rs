@@ -1836,6 +1836,16 @@ pub fn context_menu<R>(response: &Response, add_contents: impl FnOnce(&mut Ui) -
         .map(|inner| inner.inner)
 }
 
+/// Opens [`context_menu`] on `response` from code, its top-left corner at
+/// `at`: for a control that decides from the keyboard what the menu is
+/// about (the selected shot on a track) and opens it under that. It shows
+/// when the control's `context_menu` is next drawn (this frame, when that
+/// comes later in it); opened while the control has the focus, it starts
+/// on its first entry and hands the focus back on closing.
+pub fn open_context_menu(response: &Response, at: egui::Pos2) {
+    egui_material3::MaterialMenu::open_context_at(&response.ctx, context_menu_id(response), at);
+}
+
 /// Where [`context_menu`] on `response` keeps its state.
 fn context_menu_id(response: &Response) -> egui::Id {
     response.id.with("material-context")

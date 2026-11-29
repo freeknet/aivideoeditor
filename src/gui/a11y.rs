@@ -671,4 +671,33 @@ mod tests {
         );
         Ok(())
     }
+
+    #[test]
+    fn the_menu_key_opens_the_selected_shots_menu() -> anyhow::Result<()> {
+        let (_dir, work) = night()?;
+        let mut h = harness(Some(work), Page::Plan);
+        focus_on(&mut h, "V1: the cut's shots");
+        h.key_press(Key::ArrowRight);
+        h.run_steps(3);
+        h.key_press(Key::Menu);
+        h.run_steps(4);
+        let heading = h
+            .root()
+            .children_recursive()
+            .any(|n| name_of(&n.accesskit_node()) == "Shot 1");
+        assert!(heading, "the Menu key opens shot 1's menu");
+        let now = focused(&h);
+        assert!(
+            now.is_some() && now.as_deref() != Some("V1: the cut's shots"),
+            "on its first entry, not left on V1: {now:?}"
+        );
+        h.key_press(Key::Escape);
+        h.run_steps(4);
+        assert_eq!(
+            focused(&h).as_deref(),
+            Some("V1: the cut's shots"),
+            "closing it hands the focus back to V1"
+        );
+        Ok(())
+    }
 }

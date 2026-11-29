@@ -1142,6 +1142,21 @@ fn video(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &L
             io.select(&s.name, &BTreeSet::from([k]));
         }
     }
+    // The Menu key or Shift+F10 on V1 opens the selected shot's menu under
+    // the shot, as a right-click on it does (taken before the library's own
+    // context-menu keys, which would open it with no shot to be about).
+    if v1_resp.has_focus()
+        && let Some(k) = s.sel.first().copied()
+        && let Some(&(start, _)) = s.timing.get(k)
+        && ui.input_mut(|i| {
+            i.consume_key(egui::Modifiers::NONE, egui::Key::Menu)
+                || i.consume_key(egui::Modifiers::SHIFT, egui::Key::F10)
+        })
+    {
+        state.menu_shot = Some(k);
+        let x = m.x(start).clamp(v1.left(), v1.right());
+        widgets::open_context_menu(&v1_resp, pos2(x, v1.bottom()));
+    }
 
     // The shots.
     let v1_paint = ui.painter().with_clip_rect(v1.intersect(lanes));
