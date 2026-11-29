@@ -1769,7 +1769,22 @@ pub fn context_menu<R>(response: &Response, add_contents: impl FnOnce(&mut Ui) -
         background_color: Some(theme::surface(&response.ctx, theme::Surface::Overlay)),
         ..egui_material3::menu::MenuStyle::default()
     };
-    egui_material3::MaterialMenu::context(response.id.with("material-context"))
+    let id = response.id.with("material-context");
+    // The library opens a context menu on Shift+F10 while its control has
+    // the focus, but not on the Menu key: open it there the same way, under
+    // the control's bottom-left corner, by writing the anchor the library
+    // keeps while its context menu is open.
+    if response.has_focus()
+        && response
+            .ctx
+            .input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Menu))
+    {
+        let at = response.rect.left_bottom();
+        response
+            .ctx
+            .data_mut(|d| d.insert_temp(id.with("context_menu_at"), at));
+    }
+    egui_material3::MaterialMenu::context(id)
         .style(style)
         .show_context_with(response, add_contents)
         .map(|inner| inner.inner)
