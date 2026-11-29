@@ -260,10 +260,17 @@ mod tests {
             .collect()
     }
 
-    /// Gives `label` the keyboard focus.
+    /// Gives `label` the keyboard focus. When more than one control has the
+    /// label (Home shows its own "Settings" button on a machine with no
+    /// local model, as CI is), the topmost one is taken: the top bar's.
     fn focus_on(h: &mut H, label: &str) {
         use egui_kittest::kittest::Queryable as _;
-        h.get_by_label(label).focus();
+        let top = h
+            .get_all_by_label(label)
+            .min_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y));
+        if let Some(node) = top {
+            node.focus();
+        }
         h.run_steps(3);
     }
 
