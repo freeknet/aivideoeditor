@@ -13,6 +13,8 @@
 //! nothing else, so the runtime in [`run`] can be swapped without either of
 //! them noticing.
 
+#[cfg(test)]
+mod a11y;
 pub mod app;
 pub(crate) mod assistant;
 pub mod font;
