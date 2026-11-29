@@ -903,6 +903,32 @@ fn v1_keys(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, resp:
             i.modifiers.shift_only(),
         )
     });
+    // Alt+Left / Alt+Right move the one selected shot a place, as dragging
+    // it along V1 does.
+    let (alt_left, alt_right) = ui.input(|i| {
+        let alt = i.modifiers.alt && !i.modifiers.shift && !i.modifiers.command;
+        (
+            alt && i.key_pressed(egui::Key::ArrowLeft),
+            alt && i.key_pressed(egui::Key::ArrowRight),
+        )
+    });
+    if (alt_left || alt_right)
+        && s.editable
+        && let Some(from) = s.single()
+    {
+        let to = if alt_left {
+            from.saturating_sub(1)
+        } else {
+            (from + 1).min(n - 1)
+        };
+        if state.apply(format!("move shot {} to {}", from + 1, to + 1), |p| {
+            super::edit::reorder(p, from, to)
+        }) {
+            state.anchor = Some(to);
+            io.select(&s.name, &BTreeSet::from([to]));
+        }
+        return;
+    }
     if !(left || right || home || end) {
         return;
     }
