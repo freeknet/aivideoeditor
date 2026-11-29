@@ -115,7 +115,7 @@ pub fn draw(app: &mut App, ui: &mut Ui) -> Vec<Action> {
     // Installed before anything paints, so nothing is drawn under the
     // previous frame's theme.
     theme::apply(ui.ctx(), &app.theme);
-    motion::set_reduced(app.reduce_motion);
+    motion::set_reduced(ui.ctx(), app.reduce_motion);
 
     // The Shift+R intent menu too: its arrow keys and Enter are its own.
     let blocked = app.settings_open || app.commands.open || app.shortcuts_open || app.ref_popup;

@@ -241,7 +241,8 @@ pub struct App {
     pub theme: Palette,
     /// Every theme the picker offers.
     pub catalog: crate::theme::Catalog,
-    /// Whether animation is switched off.
+    /// Whether animation is switched off: the saved preference, else the
+    /// operating system's.
     pub reduce_motion: bool,
     /// The preferences, kept current so [`App::on_exit`] can save them.
     pub config: crate::config::Config,
@@ -335,7 +336,7 @@ impl App {
             settings_open: false,
             theme,
             catalog,
-            reduce_motion: config.reduce_motion.unwrap_or(false),
+            reduce_motion: config.reduce_motion.unwrap_or_else(system_reduces_motion),
             config,
             commands: ui::command_palette::State::default(),
             project: None,
@@ -468,7 +469,11 @@ impl App {
             Action::OpenCommands => self.commands.open(),
             Action::ToggleSidebar => self.sidebar_collapsed = !self.sidebar_collapsed,
             Action::SetTheme(id) => self.theme = self.catalog.get(Some(&id)),
-            Action::ToggleMotion => self.reduce_motion = !self.reduce_motion,
+            Action::ToggleMotion => {
+                self.reduce_motion = !self.reduce_motion;
+                // Saved only once chosen: until then the OS setting decides.
+                self.config.reduce_motion = Some(self.reduce_motion);
+            }
             Action::SetAnalysisJobs(n) => {
                 self.config.analysis_jobs = Some(n);
                 crate::gui::pages::night::pipeline::set_analysis_jobs(n);
@@ -603,7 +608,6 @@ impl App {
         self.config.page = Some(self.page.key().to_string());
         self.config.sidebar_collapsed = Some(self.sidebar_collapsed);
         self.config.theme = Some(self.theme.id.clone());
-        self.config.reduce_motion = Some(self.reduce_motion);
         self.config.keymap = Some(self.keymap.key().to_owned());
         self.layout.write(&mut self.config);
     }
@@ -622,6 +626,19 @@ impl App {
         if let Some(size) = rect.map(|rect| rect.size()).filter(usable) {
             self.config.window_size = Some([size.x, size.y]);
         }
+    }
+}
+
+/// Whether the operating system asks for less motion: the Reduce motion
+/// preference's value until the user sets it.
+fn system_reduces_motion() -> bool {
+    #[cfg(windows)]
+    {
+        crate::win::accessibility::animations_off()
+    }
+    #[cfg(not(windows))]
+    {
+        false
     }
 }
 

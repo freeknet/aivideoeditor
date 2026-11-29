@@ -3,7 +3,8 @@
 // Description:  The egui binding for crate::motion: the helpers that read and
 //               advance an animation held in the Context.
 //
-// Dependencies: egui (the animation state lives in its Context); crate::motion
+// Dependencies: egui (the animation state lives in its Context); egui_material3
+//               (the per-context reduce-motion flag); crate::motion
 // ============================================================================
 
 //! Animation, as egui holds it.
@@ -22,43 +23,66 @@
 //!
 //! ## Reduced motion
 //!
-//! [`set_reduced`] (from the settings page) makes every helper here land on
-//! its end state at once, for anyone who finds movement distracting.
+//! [`set_reduced`] (from the Reduce motion preference, which starts from
+//! Windows' "Animation effects") makes every helper here land on its end
+//! state at once, for anyone who finds movement distracting. The flag is
+//! egui-material3's, held per context, so the library's own menus,
+//! tooltips, sheets and elevation tweens obey the same switch, and it sets
+//! egui's `Style::animation_time` and scroll animation to match, which
+//! covers egui's popup fades, collapsing headers and `scroll_to_*`.
+//! Nothing here touches video playback: a playing clip is content, not
+//! motion design.
 
 pub use crate::motion::{ENTER, INSTANT, QUICK, SETTLE};
 
 use egui::{Context, Id};
-use std::cell::Cell;
+use egui_material3::MaterialTheme;
+use egui_material3::tokens::motion as m3;
 
-thread_local! {
-    /// Whether animations are switched off. Thread-local because egui is
-    /// single-threaded per context and this is read many times per frame.
-    static REDUCED: Cell<bool> = const { Cell::new(false) };
+/// How long egui's own transitions take with motion on (a popup fading
+/// in, a header opening): a disclosure, so [`QUICK`] rather than egui's
+/// 0.2 s default.
+const EGUI_ANIMATION: f32 = QUICK;
+
+/// Switches animation off (or back on) for every helper in this module,
+/// for egui-material3's widgets and for egui's own, in `ctx`. Cheap to call
+/// every frame: the style is touched only when it disagrees.
+pub fn set_reduced(ctx: &Context, reduced: bool) {
+    if MaterialTheme::reduce_motion(ctx) != reduced {
+        MaterialTheme::set_reduce_motion(ctx, reduced);
+    }
+    let (time, scroll) = if reduced {
+        (0.0, egui::style::ScrollAnimation::none())
+    } else {
+        (EGUI_ANIMATION, egui::style::ScrollAnimation::default())
+    };
+    let style = ctx.global_style();
+    let stale =
+        style.animation_time.to_bits() != time.to_bits() || style.scroll_animation != scroll;
+    if stale {
+        ctx.all_styles_mut(|style| {
+            style.animation_time = time;
+            style.scroll_animation = scroll;
+        });
+    }
 }
 
-/// Switches animation off (or back on) for every helper in this module.
-pub fn set_reduced(reduced: bool) {
-    REDUCED.with(|cell| cell.set(reduced));
-}
-
-/// Whether animation is switched off.
+/// Whether animation is switched off in `ctx`.
 #[must_use]
-pub fn reduced() -> bool {
-    REDUCED.with(Cell::get)
+pub fn reduced(ctx: &Context) -> bool {
+    MaterialTheme::reduce_motion(ctx)
 }
 
 /// How far a boolean animation has progressed, 0..=1, eased out.
 #[must_use]
 pub fn toggle(ctx: &Context, id: Id, on: bool, seconds: f32) -> f32 {
-    let seconds = if reduced() { 0.0 } else { seconds };
-    crate::motion::ease_out(ctx.animate_bool_with_time(id, on, seconds))
+    crate::motion::ease_out(m3::animate_bool_with_time(ctx, id, on, seconds))
 }
 
 /// [`toggle`] with the symmetric curve, for a change no pointer is driving.
 #[must_use]
 pub fn transition(ctx: &Context, id: Id, on: bool, seconds: f32) -> f32 {
-    let seconds = if reduced() { 0.0 } else { seconds };
-    crate::motion::ease_in_out(ctx.animate_bool_with_time(id, on, seconds))
+    crate::motion::ease_in_out(m3::animate_bool_with_time(ctx, id, on, seconds))
 }
 
 /// A continuous value that chases its target over [`SETTLE`].
@@ -68,11 +92,18 @@ pub fn transition(ctx: &Context, id: Id, on: bool, seconds: f32) -> f32 {
 /// up from zero.
 #[must_use]
 pub fn value(ctx: &Context, id: Id, target: f32) -> f32 {
+    glide(ctx, id, target, SETTLE)
+}
+
+/// A value that travels to `target` over `seconds` when the target moves,
+/// and jumps there when `seconds` is 0 (or motion is reduced): a view the
+/// app scrolls glides, the same view under the pointer does not.
+#[must_use]
+pub fn glide(ctx: &Context, id: Id, target: f32, seconds: f32) -> f32 {
     // A non-finite target would be stored and compared against forever,
     // so the animation would never converge.
     let target = if target.is_finite() { target } else { 0.0 };
-    let seconds = if reduced() { 0.0 } else { SETTLE };
-    ctx.animate_value_with_time(id, target, seconds)
+    m3::animate_value_with_time(ctx, id, target, seconds)
 }
 
 /// How far something keyed `key` has progressed since it arrived, 0..=1,
@@ -83,7 +114,7 @@ pub fn value(ctx: &Context, id: Id, target: f32) -> f32 {
 /// restarts whenever `key` changes.
 #[must_use]
 pub fn arrival(ctx: &Context, id: Id, key: Id) -> f32 {
-    if reduced() {
+    if reduced(ctx) {
         return 1.0;
     }
     let now = ctx.input(|input| input.time);
@@ -94,7 +125,35 @@ pub fn arrival(ctx: &Context, id: Id, key: Id) -> f32 {
         }
         slot.1
     });
-    let t = ((now - start) as f32 / ENTER).clamp(0.0, 1.0);
+    eased_since(ctx, now, start, ENTER)
+}
+
+/// How far something drawn under `id` has faded in since it last appeared,
+/// 0..=1, eased out over [`QUICK`]: a panel unfolding. "Appeared" means it
+/// was not drawn on the previous frame, so a panel folded and unfolded
+/// fades in again, and one drawn every frame stays at 1.
+#[must_use]
+pub fn appearing(ctx: &Context, id: Id) -> f32 {
+    if reduced(ctx) {
+        return 1.0;
+    }
+    let now = ctx.input(|input| input.time);
+    let frame = ctx.cumulative_frame_nr();
+    let start = ctx.data_mut(|data| {
+        let slot = data.get_temp_mut_or_insert_with(id, || (frame, now));
+        if slot.0.saturating_add(1) < frame {
+            slot.1 = now;
+        }
+        slot.0 = frame;
+        slot.1
+    });
+    eased_since(ctx, now, start, QUICK)
+}
+
+/// Eased-out progress of a transition of `seconds` that started at
+/// `start`; asks for another frame while it runs.
+fn eased_since(ctx: &Context, now: f64, start: f64, seconds: f32) -> f32 {
+    let t = ((now - start) as f32 / seconds).clamp(0.0, 1.0);
     if t < 1.0 {
         ctx.request_repaint();
     }
@@ -123,11 +182,55 @@ mod tests {
     #[test]
     fn reduced_motion_lands_immediately() {
         let ctx = Context::default();
-        set_reduced(true);
+        set_reduced(&ctx, true);
         let id = Id::unique("reduced");
         let _ = toggle(&ctx, id, false, QUICK);
         let landed = toggle(&ctx, id, true, QUICK);
-        set_reduced(false);
         assert!((landed - 1.0).abs() < f32::EPSILON, "got {landed}");
+    }
+
+    #[test]
+    fn reduced_motion_is_per_context() {
+        let calm = Context::default();
+        let lively = Context::default();
+        set_reduced(&calm, true);
+        assert!(reduced(&calm), "the context it was set on");
+        assert!(!reduced(&lively), "another context keeps its motion");
+    }
+
+    #[test]
+    fn reduced_motion_stops_egui_and_the_library_too() {
+        let ctx = Context::default();
+        set_reduced(&ctx, true);
+        assert!(
+            MaterialTheme::reduce_motion(&ctx),
+            "egui-material3's flag follows"
+        );
+        assert!(
+            ctx.global_style().animation_time.abs() < f32::EPSILON,
+            "egui's own transitions take no time"
+        );
+        set_reduced(&ctx, false);
+        assert!(
+            (ctx.global_style().animation_time - EGUI_ANIMATION).abs() < f32::EPSILON,
+            "and come back short"
+        );
+    }
+
+    #[test]
+    fn a_glide_with_no_time_lands_at_once() {
+        let ctx = Context::default();
+        let id = Id::unique("glide");
+        let _ = glide(&ctx, id, 0.0, QUICK);
+        let landed = glide(&ctx, id, 10.0, 0.0);
+        assert!((landed - 10.0).abs() < f32::EPSILON, "got {landed}");
+    }
+
+    #[test]
+    fn reduced_motion_shows_an_appearing_panel_at_once() {
+        let ctx = Context::default();
+        set_reduced(&ctx, true);
+        let shown = appearing(&ctx, Id::unique("appearing"));
+        assert!((shown - 1.0).abs() < f32::EPSILON, "got {shown}");
     }
 }

@@ -26,6 +26,7 @@
 //! `unsafe_check` (a test) fails the build for an `unsafe` block outside
 //! `src/win/`, in test code, or two of them in one function.
 
+pub mod accessibility;
 pub mod console;
 pub mod dialog;
 pub mod job;

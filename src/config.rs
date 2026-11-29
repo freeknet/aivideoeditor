@@ -48,7 +48,8 @@ pub struct Config {
     /// Whether the sidebar shows only icons.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_collapsed: Option<bool>,
-    /// Whether animations are switched off.
+    /// Whether animations are switched off. Unset follows the operating
+    /// system's setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reduce_motion: Option<bool>,
     /// The window's inner size in logical points, as `[width, height]`.
