@@ -24,7 +24,7 @@
 //! | 1-5, 0 | rate, clear the rating |
 //! | Shift-F | more like this (`like:<id>`) |
 //! | Ctrl-A | select every result |
-//! | right-click | the same as a menu, plus "Reference in chat ▸ …" |
+//! | right-click | the same as a menu, plus "Mention in chat ▸ …" |
 //!
 //! ## Review modes
 //!
@@ -1670,8 +1670,20 @@ fn interact(paint: &Paint<'_>, item: usize, response: &egui::Response, dos: &mut
             }
         });
         ui.separator();
-        item_btn(ui, dos, "Play", "Enter", Do::Play(item));
-        item_btn(ui, dos, "More like this", "Shift+F", Do::Like);
+        item_btn(
+            ui,
+            dos,
+            "Play",
+            &keys_of("play-shot", paint.preset),
+            Do::Play(item),
+        );
+        item_btn(
+            ui,
+            dos,
+            "More like this",
+            &keys_of("more-like", paint.preset),
+            Do::Like,
+        );
         if it.stack != Stack::Alone {
             let label = match it.stack {
                 Stack::Top { open: true, .. } | Stack::Member => "Collapse stack",
@@ -1680,14 +1692,9 @@ fn interact(paint: &Paint<'_>, item: usize, response: &egui::Response, dos: &mut
             item_btn(ui, dos, label, "", Do::ToggleStack(item));
         }
         ui.separator();
-        widgets::submenu(ui, "Reference in chat", |ui| {
+        widgets::submenu(ui, "Mention in chat", |ui| {
             for m in Modifier::ALL {
-                let label = if m.prefix().is_empty() {
-                    m.label().to_owned()
-                } else {
-                    format!("{}  {}", m.prefix(), m.label())
-                };
-                if ui.button(label).clicked() {
+                if ui.button(widgets::mention_label(m)).clicked() {
                     dos.push(Do::Ref(m));
                     ui.close();
                 }

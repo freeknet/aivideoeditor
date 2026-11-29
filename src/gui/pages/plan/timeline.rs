@@ -696,7 +696,7 @@ pub(super) fn tracks(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut
         -visible * 0.05,
         (total - visible * 0.95).max(-visible * 0.05),
     );
-    // A span the app scrolls to (a finding, a marker, a search hit) glides
+    // A span the app scrolls to (the shots a picked finding is about) glides
     // into view over QUICK; the user's own scrolling lands where it lands.
     let seconds = if state.view.gliding {
         crate::gui::ui::motion::QUICK
@@ -1395,7 +1395,7 @@ fn context_menu(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, v1_resp: &egu
             }
             ui.close();
         }
-        widgets::submenu(ui, "Reference in chat", |ui| {
+        widgets::submenu(ui, "Mention in chat", |ui| {
             for modifier in Modifier::ALL {
                 if widgets::menu_item(ui, t, None, modifier.label(), modifier.prefix(), false)
                     .clicked()
@@ -2015,8 +2015,9 @@ fn scroll_strip(
         pps: state.view.pps,
     }
     .t(lanes.center().x);
+    let fit_keys = super::hint("zoom-fit", s.preset);
     for (glyph, label, keys) in [
-        (icons::MAXIMIZE_2, "Zoom to fit", "Shift+Z"),
+        (icons::MAXIMIZE_2, "Zoom to fit", fit_keys.as_str()),
         (icons::MINUS, "Zoom out", "Ctrl+Wheel"),
         (icons::PLUS, "Zoom in", "Ctrl+Wheel"),
     ] {

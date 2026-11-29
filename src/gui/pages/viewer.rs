@@ -236,9 +236,10 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
     }
     ui.add_space(SCRUB_ROOM);
     let palette = ctx.theme;
+    let preset = ctx.keymap;
     let mut changed = false;
     transport::bar(ctx.player, ui, palette, |ui, player| {
-        changed = settings(ui, palette, state, player);
+        changed = settings(ui, palette, state, player, preset);
     });
     if changed {
         state.save(ctx);
@@ -266,8 +267,15 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
 /// The gear at the right of the transport and its menu: aspect, guides,
 /// the info overlay, preview quality and volume, the current ones checked.
 /// Returns whether an option that persists changed.
-fn settings(ui: &mut egui::Ui, theme: &Palette, state: &mut State, p: &mut Player) -> bool {
+fn settings(
+    ui: &mut egui::Ui,
+    theme: &Palette,
+    state: &mut State,
+    p: &mut Player,
+    preset: keymap::Preset,
+) -> bool {
     let id = ui.scope_id().with("viewer-settings");
+    let info_keys = keymap::command("info-overlay").map_or_else(String::new, |c| c.hint(preset));
     let open = widgets::menu_is_open(ui.ctx(), id);
     let response = transport::button(ui, theme, icons::SETTINGS, "Preview settings", "", open);
     let mut changed = false;
@@ -306,7 +314,7 @@ fn settings(ui: &mut egui::Ui, theme: &Palette, state: &mut State, p: &mut Playe
                     .hint("Show the whole frame with the crop outlined")
                     .clicked();
             }
-            changed |= check(ui, theme, "Info overlay", "Ctrl+Shift+I", &mut state.info).clicked();
+            changed |= check(ui, theme, "Info overlay", &info_keys, &mut state.info).clicked();
             widgets::menu_separator(ui, theme);
             heading(ui, theme, "Preview quality");
             for (width, label) in QUALITIES {

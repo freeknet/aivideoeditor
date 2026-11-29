@@ -2562,6 +2562,8 @@ fn clock(seconds: f32) -> String {
 /// clicking one plays the plan from there.
 fn comments(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
     let theme = ctx.theme;
+    let add_keys = crate::gui::ui::keymap::command("marker-add")
+        .map_or_else(String::new, |c| c.hint(ctx.keymap));
     let Some(chat) = state.chat.as_mut() else {
         return;
     };
@@ -2576,7 +2578,7 @@ fn comments(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
             theme,
             icons::MESSAGE_SQUARE_TEXT,
             "No comments",
-            "Press F on the timeline to leave one at the playhead.",
+            &format!("Press {add_keys} over the timeline to leave one at the playhead."),
             |_| {},
         );
         return;

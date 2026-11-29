@@ -72,8 +72,8 @@ adopt the user's preset. `?` shows the table (`gui::ui::shortcut_sheet`).
 `crate::gui::ui::widgets::mention_menu(ui, ctx.actions, &reference)` (or
 `mention_menu_many` for a selection, in timeline order). It renders "Mention
 in chat ▸ about / keep / avoid / replace / more like / feature" and pushes
-`Action::AddRef`. (People and Music still draw their own "Reference in chat"
-submenu, which does the same.)
+`Action::AddRef`. (People, Music and the timeline draw their own "Mention in
+chat" submenu with the same labels, which does the same.)
 
 To hand the chat a whole message (a batch of timeline comments, a finding to
 fix, Home's first request), push `Action::ChatInbox(text)`: the assistant

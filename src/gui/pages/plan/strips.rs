@@ -108,7 +108,7 @@ pub(super) fn selection_bar(
     let muted = theme::rgb(t.text_muted);
     let actions_w = 300.0;
     let actions = Rect::from_min_max(pos2(inner.right() - actions_w, inner.top()), inner.max);
-    // Reference in chat and lift, for one shot or many.
+    // Mention in chat and lift, for one shot or many.
     row(ui, actions, |ui| {
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = 2.0;

@@ -521,9 +521,9 @@ fn menu(
         ctx.player.play();
         ui.close();
     }
-    widgets::submenu(ui, "Reference in chat", |ui| {
+    widgets::submenu(ui, "Mention in chat", |ui| {
         for m in Modifier::ALL {
-            if ui.button(m.label()).clicked() {
+            if ui.button(widgets::mention_label(m)).clicked() {
                 ctx.actions.push(Action::AddRef(
                     Reference::new(Target::Bars { from, to }).with(m),
                 ));

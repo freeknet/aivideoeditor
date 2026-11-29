@@ -490,7 +490,7 @@ pub(super) fn strip(
                 });
                 ui.close();
             }
-            if widgets::menu_item(ui, t, Some(icons::AT_SIGN), "Reference in chat", "", false)
+            if widgets::menu_item(ui, t, Some(icons::AT_SIGN), "Mention in chat", "", false)
                 .clicked()
             {
                 actions.push(Action::AddRef(Reference::new(Target::Plan {

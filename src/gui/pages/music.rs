@@ -22,7 +22,7 @@
 //! - **Song ranges** per deliverable: select bars (drag, or `I` / `O`),
 //!   then name the range (reel-15/30/60, feed-30, wide-60, recap).
 //! - **References:** selecting bars sets the app selection to
-//!   `@bars:a-b`; `R` / right-click → Reference in chat.
+//!   `@bars:a-b`; `R` / right-click → Mention in chat.
 //!
 //! Bars are numbered from 0, as in plans, references and the shot log.
 

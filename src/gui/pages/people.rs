@@ -639,12 +639,13 @@ fn card_actions(
                 });
         });
         ui.separator();
-        widgets::submenu(ui, "Reference in chat", |ui| {
+        widgets::submenu(ui, "Mention in chat", |ui| {
             for m in Modifier::ALL {
-                if ui.button(m.label()).clicked() {
+                if ui.button(widgets::mention_label(m)).clicked() {
                     ops.push(Op::Ref(
                         Reference::new(Target::Person { name: name.clone() }).with(m),
                     ));
+                    ui.close();
                 }
             }
         });
@@ -919,9 +920,9 @@ fn segment_menu(
         }));
     }
     ui.separator();
-    widgets::submenu(ui, "Reference in chat", |ui| {
+    widgets::submenu(ui, "Mention in chat", |ui| {
         for m in Modifier::ALL {
-            if ui.button(m.label()).clicked() {
+            if ui.button(widgets::mention_label(m)).clicked() {
                 for &i in segs {
                     if let Some(s) = index.segments.get(i) {
                         ops.push(Op::Ref(
@@ -929,6 +930,7 @@ fn segment_menu(
                         ));
                     }
                 }
+                ui.close();
             }
         }
     });

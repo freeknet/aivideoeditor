@@ -598,13 +598,13 @@ pub const COMMANDS: &[Command] = &[
     // the next one with Shift+M and the previous one with Ctrl+Shift+M.
     region(
         "marker-add",
-        "Add a marker at the playhead",
+        "Add a comment at the playhead",
         Scope::Timeline,
         key(Key::M),
     ),
     region(
         "marker-next",
-        "Go to the next marker",
+        "Go to the next comment",
         Scope::Timeline,
         with(Modifiers::SHIFT, Key::M),
     ),

@@ -213,6 +213,7 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
         .vline(rect.left() + 0.5, rect.y_range(), theme::ink_line(t));
     let comments = &s.plan.comments;
     let open = comments.iter().filter(|c| !c.resolved).count();
+    let add_keys = super::hint("marker-add", s.preset);
     let mut seek = None;
     let mut edits: Vec<Edit> = Vec::new();
     let inner = Rect::from_min_max(
@@ -251,7 +252,7 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
                 }
                 let add = ui
                     .add_enabled_ui(s.editable, |ui| {
-                        widgets::icon_btn(ui, t, icons::PLUS, "Add a marker at the playhead", "M")
+                        widgets::icon_btn(ui, t, icons::PLUS, "Add a comment at the playhead", &add_keys)
                     })
                     .inner;
                 let add = widgets::why_disabled(add, LOCKED);
@@ -276,7 +277,7 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
                 t,
                 icons::MESSAGE_SQUARE,
                 "No comments",
-                "Press M over the timeline to leave one at the playhead.",
+                &format!("Press {add_keys} over the timeline to leave one at the playhead."),
                 |_| {},
             );
             return;

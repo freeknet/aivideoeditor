@@ -733,7 +733,7 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
     housekeeping(state, project, jobs, player);
     ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
 
-    header(state, project, jobs, player, palette, actions, ui);
+    header(state, project, jobs, player, palette, actions, preset, ui);
     draft_window(state, project, jobs, palette, ui.ctx());
     tabs::form_window(state, project, player, palette, ui.ctx());
     if state.locked {
@@ -1185,6 +1185,13 @@ struct HeaderInfo {
     dirty: bool,
     /// A draft job is running.
     drafting: Option<String>,
+    /// The keyboard preset, for the keys the tooltips quote.
+    preset: crate::gui::ui::keymap::Preset,
+}
+
+/// The keys for command `id` under `preset`, as a tooltip shows them.
+fn hint(id: &str, preset: crate::gui::ui::keymap::Preset) -> String {
+    crate::gui::ui::keymap::command(id).map_or_else(String::new, |c| c.hint(preset))
 }
 
 /// What the header's right side asked for.
@@ -1211,6 +1218,10 @@ const HEADER_RIGHT: f32 = 520.0;
 
 /// The panel header: the plan tabs on the left; stats, aspect, versions,
 /// compare, storyboard, comments, undo and redo on the right.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "the timeline's parts, split out of PageCtx once; a struct would only rename them"
+)]
 fn header(
     state: &mut State,
     project: &mut Project,
@@ -1218,9 +1229,11 @@ fn header(
     player: &mut Player,
     palette: &Palette,
     actions: &mut Vec<Action>,
+    preset: crate::gui::ui::keymap::Preset,
     ui: &mut egui::Ui,
 ) {
     let info = HeaderInfo {
+        preset,
         undo: state.undo.undo_label().map(str::to_owned),
         redo: state.undo.redo_label().map(str::to_owned),
         comments_open: state
@@ -1351,8 +1364,11 @@ fn header_right(ui: &mut egui::Ui, t: &Palette, info: &HeaderInfo) -> HeaderOut 
         ui,
         t,
         icons::MESSAGE_SQUARE,
-        "Comments: review notes pinned to moments of the cut",
-        "F adds one",
+        &format!(
+            "Comments: review notes pinned to moments of the cut ({} adds one at the playhead)",
+            hint("marker-add", info.preset)
+        ),
+        "",
         info.show_comments,
     );
     if info.comments_open > 0 {
@@ -1369,7 +1385,7 @@ fn header_right(ui: &mut egui::Ui, t: &Palette, info: &HeaderInfo) -> HeaderOut 
     )
     .clicked();
     if let Some(menu) = &info.compare {
-        out.compare = compare::menu(ui, t, menu);
+        out.compare = compare::menu(ui, t, menu, &hint("plan-compare", info.preset));
     }
     widgets::bar_divider(ui, t);
 
