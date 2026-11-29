@@ -660,9 +660,11 @@ pub(super) fn tracks(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut
         let (zoom, scroll) = ui.input(|i| (i.zoom_delta(), i.smooth_scroll_delta));
         if (zoom - 1.0).abs() > 1e-4 {
             zoom_at(state, lanes.left(), p.x, zoom, min_pps);
+            state.view.gliding = false;
         } else if scroll.x != 0.0 || scroll.y != 0.0 {
             state.view.scroll -= (scroll.x + scroll.y) / state.view.pps;
             state.view.follow = false;
+            state.view.gliding = false;
         }
     }
     state.view.pps = state.view.pps.clamp(min_pps, MAX_PPS);
@@ -671,6 +673,7 @@ pub(super) fn tracks(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut
         && (a < state.view.scroll || b > state.view.scroll + visible)
     {
         state.view.scroll = a - visible * 0.1;
+        state.view.gliding = true;
     }
     // The playhead: this plan's position when the viewer plays it, else
     // where it was last (a quiet grey mark).
@@ -684,6 +687,8 @@ pub(super) fn tracks(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut
         {
             state.view.scroll = playhead - visible * 0.1;
         }
+        // Playback pages the view; it never glides under a playing clip.
+        state.view.gliding = false;
     } else {
         state.view.follow = true;
     }
@@ -691,9 +696,25 @@ pub(super) fn tracks(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut
         -visible * 0.05,
         (total - visible * 0.95).max(-visible * 0.05),
     );
+    // A span the app scrolls to (a finding, a marker, a search hit) glides
+    // into view over QUICK; the user's own scrolling lands where it lands.
+    let seconds = if state.view.gliding {
+        crate::gui::ui::motion::QUICK
+    } else {
+        0.0
+    };
+    let scroll = crate::gui::ui::motion::glide(
+        ui.ctx(),
+        ui.scope_id().with("timeline-glide"),
+        state.view.scroll,
+        seconds,
+    );
+    if (scroll - state.view.scroll).abs() * state.view.pps < 0.5 {
+        state.view.gliding = false;
+    }
     let m = Map {
         left: lanes.left(),
-        scroll: state.view.scroll,
+        scroll,
         pps: state.view.pps,
     };
 
@@ -779,6 +800,7 @@ fn zoom_at(state: &mut State, left: f32, at: f32, factor: f32, min_pps: f32) {
     state.view.pps = (state.view.pps * factor).clamp(min_pps, MAX_PPS);
     state.view.scroll = held - (at - left) / state.view.pps;
     state.view.follow = false;
+    state.view.gliding = false;
 }
 
 /// The zoom and hand tools: they act anywhere on the tracks.
@@ -800,6 +822,7 @@ fn pointer_tools(state: &mut State, ui: &mut Ui, id: egui::Id, body: Rect, m: Ma
             if resp.dragged() {
                 state.view.scroll -= resp.drag_delta().x / m.pps;
                 state.view.follow = false;
+                state.view.gliding = false;
             }
         }
         Tool::Zoom => {
@@ -1962,6 +1985,7 @@ fn scroll_strip(
         if body.dragged() {
             state.view.scroll += body.drag_delta().x / scale;
             state.view.follow = false;
+            state.view.gliding = false;
         } else if lead.dragged() || tail.dragged() {
             // Moving an end changes how much is visible: that is the zoom.
             let (a, b) = (state.view.scroll, state.view.scroll + visible);
@@ -1973,11 +1997,13 @@ fn scroll_strip(
             state.view.pps = (lanes.width() / (b - a)).clamp(min_pps, MAX_PPS);
             state.view.scroll = a;
             state.view.follow = false;
+            state.view.gliding = false;
         } else if track_resp.clicked()
             && let Some(p) = track_resp.interact_pointer_pos()
         {
             state.view.scroll = (p.x - track.left()) / scale - visible / 2.0;
             state.view.follow = false;
+            state.view.gliding = false;
         }
     }
     // Zoom to fit, out, in.

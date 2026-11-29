@@ -199,6 +199,10 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
             .default_size(EXPORT_WIDTH)
             .frame(panel_frame(app, &egui_ctx, "export"))
             .show(ui, |ui| {
+                ui.multiply_opacity(super::motion::appearing(
+                    ui.ctx(),
+                    egui::Id::unique(("panel-in", "export")),
+                ));
                 theme::on_surface(ui, Surface::Panel, |ui| {
                     let theme = app.theme.clone();
                     let keys = super::keymap::command("export")
@@ -443,6 +447,12 @@ fn split(
         // Clipped to the panel, inset included, so a panel header can
         // bleed across the inset to the panel's edges.
         fenced.shrink_clip_rect(rect.expand(theme::PANEL_INSET));
+        // An unfolded panel's contents fade in rather than pop; the panel's
+        // surface itself is there at once, so nothing slides or reflows.
+        fenced.multiply_opacity(super::motion::appearing(
+            fenced.ctx(),
+            egui::Id::unique(("panel-in", key)),
+        ));
         theme::on_surface(&mut fenced, region_of(key), add);
         ui.advance_cursor_after_rect(rect);
     });
@@ -552,6 +562,12 @@ fn browser(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool)
     );
     app.browser_tab = current;
     ui.add_space(SPACE_XS);
+    // A tab change fades the new tab in, as a page change does.
+    ui.multiply_opacity(super::motion::arrival(
+        ui.ctx(),
+        egui::Id::unique("browser-tab-in"),
+        egui::Id::unique(app.browser_tab.label()),
+    ));
     let mut ctx = page_ctx!(app, actions, blocked);
     match app.browser_tab {
         BrowserTab::Shots => crate::gui::pages::review::draw(&mut ctx, &mut app.pages.review, ui),

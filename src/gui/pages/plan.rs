@@ -186,6 +186,9 @@ struct View {
     follow: bool,
     /// A span (seconds) to scroll into view on the next frame.
     reveal: Option<(f32, f32)>,
+    /// The view is gliding to a revealed span rather than jumping there;
+    /// anything the user does to the view, and playback, ends the glide.
+    gliding: bool,
     /// Where the playhead was when the viewer last played this plan: drawn
     /// as a quiet mark while the viewer shows something else.
     parked: f32,
@@ -199,6 +202,7 @@ impl Default for View {
             fit: true,
             follow: true,
             reveal: None,
+            gliding: false,
             parked: 0.0,
         }
     }
