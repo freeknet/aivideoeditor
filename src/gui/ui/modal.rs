@@ -45,22 +45,10 @@ pub fn show<R>(
     // The caller owns whether the dialog is open; the library's flag is a
     // copy, and its closing is reported as `dismissed`.
     let mut still_open = open;
-    // As it opens, the keyboard moves into it: the library takes the focus
-    // from the app and hands it back on closing, but leaves nothing focused
-    // in between. Asked until the contents can take it (their first frame
-    // is laid out unseen).
-    let pending = id.with("focus-first");
-    let was_open = ctx
-        .data(|d| d.get_temp::<bool>(id.with("open")))
-        .unwrap_or(false);
-    ctx.data_mut(|d| {
-        d.insert_temp(id.with("open"), open);
-        if open && !was_open {
-            d.insert_temp(pending, true);
-        } else if !open {
-            d.remove::<bool>(pending);
-        }
-    });
+    // Opened from the keyboard, the library puts the focus on the first
+    // control of the contents; opened with the pointer, it leaves nothing
+    // focused, so Tab starts inside. Either way closing hands the focus
+    // back to what had it.
     let response = egui_material3::MaterialDialog::new(id, title, &mut still_open)
         .close_button(true)
         // The contents keep the app's own fonts and colours rather than
@@ -70,14 +58,7 @@ pub fn show<R>(
         .dismiss_on_scrim(true)
         .min_width(width)
         .max_width(width)
-        .content(move |ui, _close| {
-            if ui.ctx().data(|d| d.get_temp::<bool>(pending)) == Some(true)
-                && super::widgets::focus_first_after(ui)
-            {
-                ui.ctx().data_mut(|d| d.remove::<bool>(pending));
-            }
-            contents(ui)
-        })
+        .content(move |ui, _close| contents(ui))
         .show(ctx);
     Outcome {
         inner: response.inner,

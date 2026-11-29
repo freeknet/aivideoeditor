@@ -185,8 +185,8 @@ mod tests {
     }
 
     /// The names Tab visits from where the focus is, once round (or at most
-    /// `limit` presses), leaving out the search box's suggestions, which
-    /// the library makes Tab stops while the box has the focus.
+    /// `limit` presses). The search box's suggestions are not among them:
+    /// they are reached with the arrow keys.
     fn tab_cycle(h: &mut H, back: bool, limit: usize) -> Vec<String> {
         let mut seen = Vec::new();
         let mut first: Option<String> = None;
@@ -202,15 +202,7 @@ mod tests {
             if first.is_none() {
                 first = Some(name.clone());
             }
-            let suggestion = h
-                .root()
-                .children_recursive()
-                .map(|n| n.accesskit_node())
-                .any(|n| n.is_focused() && n.role() == Role::ListBoxOption && name.contains(':'))
-                || ["fire>0.3", "q>0.7", "-dark", "pick"].contains(&name.as_str());
-            if !suggestion {
-                seen.push(name);
-            }
+            seen.push(name);
         }
         seen
     }
@@ -642,6 +634,40 @@ mod tests {
         assert!(
             panel_focused(&h.ctx, "browser"),
             "Shift+1 (focus the browser) makes it the focused panel"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn tab_closes_a_menu_and_moves_on_from_its_button() -> anyhow::Result<()> {
+        let (_dir, work) = night()?;
+        let mut h = harness(Some(work), Page::Review);
+        let open = |h: &mut H| {
+            focus_on(h, "View mode: Default");
+            h.key_press(Key::Enter);
+            h.run_steps(4);
+        };
+        let menu_shown = |h: &H| {
+            h.root()
+                .children_recursive()
+                .any(|n| name_of(&n.accesskit_node()) == "Vertical")
+        };
+        open(&mut h);
+        assert_eq!(focused(&h).as_deref(), Some("Default"), "the view menu");
+        tab(&mut h, false);
+        assert!(!menu_shown(&h), "Tab closes the menu");
+        assert_eq!(
+            focused(&h).as_deref(),
+            Some("Settings"),
+            "and moves on to the control after its button"
+        );
+        open(&mut h);
+        tab(&mut h, true);
+        assert!(!menu_shown(&h), "Shift+Tab closes the menu");
+        assert_eq!(
+            focused(&h).as_deref(),
+            Some("Hide the inspector"),
+            "and moves back to the control before its button"
         );
         Ok(())
     }
