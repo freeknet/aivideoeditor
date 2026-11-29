@@ -2584,7 +2584,9 @@ fn comments(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         return;
     }
     let mut seek: Option<f32> = None;
+    // Each of the panel's tabs keeps its own scroll position.
     egui::ScrollArea::vertical()
+        .id_salt("chat-comments")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             ui.add_space(SPACE_SM);
@@ -3211,6 +3213,7 @@ fn conversation(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
     let mut card_choice: Option<cards::Choice> = None;
 
     egui::ScrollArea::vertical()
+        .id_salt("chat-messages")
         .auto_shrink([false, false])
         .stick_to_bottom(true)
         .show(ui, |ui| {
@@ -4553,6 +4556,7 @@ fn history(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
     let mut restore: Option<(usize, PathBuf)> = None;
     let mut play_version: Option<PathBuf> = None;
     egui::ScrollArea::vertical()
+        .id_salt("chat-history")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             egui::Frame::new()

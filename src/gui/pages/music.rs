@@ -375,6 +375,7 @@ fn body(
     }
     ui.add_space(theme::SPACE_SM);
     egui::ScrollArea::vertical()
+        .id_salt("music-page")
         .auto_shrink([false, false])
         .show(ui, |ui| {
             selection_row(ctx, state, ui, map, edits);

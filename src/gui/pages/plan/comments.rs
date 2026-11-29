@@ -283,6 +283,7 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
             return;
         }
         egui::ScrollArea::vertical()
+            .id_salt("timeline-comments")
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 for i in by_time(comments) {
