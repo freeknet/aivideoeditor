@@ -1147,10 +1147,11 @@ pub fn dropdown_button(
 }
 
 /// A borderless toolbar row under a panel header (Selects' Project
-/// toolbar): `height` tall, 2 px between items. `right` is laid out first,
-/// right to left from the far end, so it always fits; `left` then gets
-/// what is left, left to right, clipped short of it. Both sides are handed
-/// `cx`, whatever they both need to change.
+/// toolbar): `height` tall, 2 px between items. `right` sits right to left
+/// from the far end, in the width it took last frame, so it always fits;
+/// `left` gets what is left, left to right, clipped short of it. `left` is
+/// drawn first, so the keyboard's Tab meets the row from its left end.
+/// Both sides are handed `cx`, whatever they both need to change.
 pub fn toolbar_row<C>(
     ui: &mut Ui,
     height: f32,
@@ -1161,17 +1162,15 @@ pub fn toolbar_row<C>(
     let width = ui
         .available_width()
         .min(ui.clip_rect().right() - ui.cursor().left());
-    let (row, _) = ui.allocate_exact_size(Vec2::new(width.max(0.0), height), Sense::hover());
-    let mut tail = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(row)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
-    tail.spacing_mut().item_spacing.x = 2.0;
-    right(&mut tail, cx);
-    let used = tail.min_rect();
-    let end = if used.width() > 0.0 {
-        used.left() - SPACE_XS
+    let (row, slot) = ui.allocate_exact_size(Vec2::new(width.max(0.0), height), Sense::hover());
+    let id = slot.id.with("toolbar-right-width");
+    let right_w = ui
+        .ctx()
+        .data(|d| d.get_temp::<f32>(id))
+        .unwrap_or(0.0)
+        .min(row.width());
+    let end = if right_w > 0.0 {
+        row.right() - right_w - SPACE_XS
     } else {
         row.right()
     };
@@ -1184,6 +1183,18 @@ pub fn toolbar_row<C>(
     head.set_clip_rect(head_rect.intersect(ui.clip_rect()));
     head.spacing_mut().item_spacing.x = 2.0;
     left(&mut head, cx);
+    let mut tail = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(row)
+            .layout(Layout::right_to_left(Align::Center)),
+    );
+    tail.spacing_mut().item_spacing.x = 2.0;
+    right(&mut tail, cx);
+    let used = tail.min_rect().width();
+    if (used - right_w).abs() > 0.5 {
+        ui.ctx().data_mut(|d| d.insert_temp(id, used));
+        ui.ctx().request_repaint();
+    }
 }
 
 /// The glass recipe as a frame, for anything floating over footage:
