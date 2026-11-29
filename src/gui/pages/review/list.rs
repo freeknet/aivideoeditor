@@ -114,6 +114,26 @@ impl Col {
         }
     }
 
+    /// What the column holds, for the header's tooltip: the short titles
+    /// ("Exp", "Q") say little on their own.
+    fn meaning(self) -> &'static str {
+        match self {
+            Self::Thumb => "",
+            Self::Id => "The segment: clip and number",
+            Self::Time => "Where it sits in the clip, in seconds",
+            Self::Camera => "How the camera moves",
+            Self::Exp => {
+                "Exposure: the brightness of the lit part of the frame (95th percentile, 0-1)"
+            }
+            Self::Focus => "Focus: sharpness, 0-1; amber under 0.60",
+            Self::Fire => "Fire: how strongly flame shows, 0-1",
+            Self::Led => "LED: how strongly LED light shows, 0-1",
+            Self::Move => "Motion: how much moves in the frame, 0-1",
+            Self::Q => "Quality: the overall score, 0-1",
+            Self::Flags => "Problems the analysis found",
+        }
+    }
+
     /// Width, points.
     fn width(self) -> f32 {
         match self {
@@ -216,13 +236,26 @@ pub(super) fn draw(
                     egui::Id::unique(("review-col", c.title())),
                     Sense::click(),
                 )
-                .hint(format!("Sort by {}", order.label().to_lowercase()));
+                .hint(format!(
+                    "{}. Click to sort by {}",
+                    c.meaning(),
+                    order.label().to_lowercase()
+                ));
             if resp.hovered() {
                 color = theme.text;
             }
             if resp.clicked() {
                 sort = Some(order);
             }
+        } else if !c.meaning().is_empty() {
+            // The response is only for its tooltip.
+            let _ = ui
+                .interact(
+                    r,
+                    egui::Id::unique(("review-col", c.title())),
+                    Sense::hover(),
+                )
+                .hint(c.meaning());
         }
         super::text_in(
             ui.painter(),
