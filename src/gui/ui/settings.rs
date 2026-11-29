@@ -102,7 +102,9 @@ fn captions(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
                 .truncate(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if widgets::outline_button(ui, &app.theme, "Choose\u{2026}").clicked() {
+                let choose = widgets::outline_button(ui, &app.theme, "Choose\u{2026}");
+                widgets::accessible_name(&choose, &format!("Choose the {label}\u{2026}"));
+                if choose.clicked() {
                     let dialog = rfd::FileDialog::new();
                     let picked = if folder {
                         dialog
@@ -165,7 +167,9 @@ fn tools(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
             {
                 actions.push(Action::SetFfmpegDir(String::new()));
             }
-            if widgets::outline_button(ui, &app.theme, "Choose\u{2026}").clicked()
+            let choose = widgets::outline_button(ui, &app.theme, "Choose\u{2026}");
+            widgets::accessible_name(&choose, "Choose the ffmpeg folder\u{2026}");
+            if choose.clicked()
                 && let Some(dir) = rfd::FileDialog::new()
                     .set_title("The folder ffmpeg.exe is in")
                     .pick_folder()
@@ -230,6 +234,11 @@ fn theme_card(
     selected: bool,
 ) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(THEME_CARD, egui::Sense::click());
+    // One of a set, the one in force checked: a radio button to a screen
+    // reader, not an unnamed picture.
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, &candidate.name)
+    });
     let response = response.hint(&candidate.name);
     let lift = widgets::hover_t(ui, response.id, response.hovered());
     let ring = widgets::fade(ui.ctx(), response.id.with("selected"), selected);

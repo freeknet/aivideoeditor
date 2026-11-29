@@ -550,10 +550,10 @@ fn menu(
     let keys = crate::gui::ui::keymap::command("music-drop")
         .map(|c| c.hint(ctx.keymap))
         .unwrap_or_default();
-    if ui
-        .add(egui::Button::new(label).shortcut_text(keys))
-        .clicked()
-    {
+    let mark = ui.add(egui::Button::new(label.as_str()).shortcut_text(keys));
+    // Named without the key egui folds into it.
+    crate::gui::ui::widgets::accessible_name(&mark, &label);
+    if mark.clicked() {
         edits.push(Edit::ToggleDrop(bar));
         ui.close();
     }

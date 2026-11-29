@@ -1654,7 +1654,11 @@ fn interact(paint: &Paint<'_>, item: usize, response: &egui::Response, dos: &mut
         ui.label(egui::RichText::new(what).size(11.0).weak());
         fn item_btn(ui: &mut egui::Ui, dos: &mut Vec<Do>, label: &str, key: &str, d: Do) {
             let button = egui::Button::new(label).shortcut_text(key);
-            if ui.add(button).clicked() {
+            let response = ui.add(button);
+            // egui folds the shortcut into the name ("Pick P"); the screen
+            // reader hears the entry alone.
+            widgets::accessible_name(&response, label);
+            if response.clicked() {
                 dos.push(d);
                 ui.close();
             }
