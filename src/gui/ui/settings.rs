@@ -161,12 +161,7 @@ fn tools(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
             .clone()
             .unwrap_or_else(|| "from PATH".to_owned());
         ui.add(egui::Label::new(shown).truncate());
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if app.config.ffmpeg_dir.is_some()
-                && widgets::ghost_button(ui, &app.theme, "Use PATH").clicked()
-            {
-                actions.push(Action::SetFfmpegDir(String::new()));
-            }
+        widgets::trailing(ui, "ffmpeg-buttons", |ui| {
             let choose = widgets::outline_button(ui, &app.theme, "Choose\u{2026}");
             widgets::accessible_name(&choose, "Choose the ffmpeg folder\u{2026}");
             if choose.clicked()
@@ -175,6 +170,11 @@ fn tools(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
                     .pick_folder()
             {
                 actions.push(Action::SetFfmpegDir(dir.display().to_string()));
+            }
+            if app.config.ffmpeg_dir.is_some()
+                && widgets::ghost_button(ui, &app.theme, "Use PATH").clicked()
+            {
+                actions.push(Action::SetFfmpegDir(String::new()));
             }
         });
     });

@@ -506,18 +506,29 @@ fn toolbar(
             }
         },
         |ui, (state, edits)| {
-            // The keys are listed in its tooltip; a click (or Enter) opens
-            // the shortcut sheet, which the keyboard can read.
-            if widgets::help_btn(
+            if widgets::icon_toggle(
                 ui,
                 palette,
-                icons::KEYBOARD,
-                "Music keys and gestures",
-                &gestures,
+                icons::GRID,
+                "Show the beat grid",
+                &key("music-grid"),
+                state.show_grid,
             )
             .clicked()
             {
-                sheet = true;
+                state.show_grid = !state.show_grid;
+            }
+            if !map.grid_is_detected()
+                && widgets::icon_btn(
+                    ui,
+                    palette,
+                    icons::ROTATE_CCW,
+                    "Back to the detected grid",
+                    "",
+                )
+                .clicked()
+            {
+                edits.push(Edit::ResetGrid);
             }
             let label = if running {
                 "Analysing…"
@@ -535,29 +546,18 @@ fn toolbar(
                 })
                 .inner
                 .clicked();
-            if !map.grid_is_detected()
-                && widgets::icon_btn(
-                    ui,
-                    palette,
-                    icons::ROTATE_CCW,
-                    "Back to the detected grid",
-                    "",
-                )
-                .clicked()
-            {
-                edits.push(Edit::ResetGrid);
-            }
-            if widgets::icon_toggle(
+            // The keys are listed in its tooltip; a click (or Enter) opens
+            // the shortcut sheet, which the keyboard can read.
+            if widgets::help_btn(
                 ui,
                 palette,
-                icons::GRID,
-                "Show the beat grid",
-                &key("music-grid"),
-                state.show_grid,
+                icons::KEYBOARD,
+                "Music keys and gestures",
+                &gestures,
             )
             .clicked()
             {
-                state.show_grid = !state.show_grid;
+                sheet = true;
             }
         },
     );

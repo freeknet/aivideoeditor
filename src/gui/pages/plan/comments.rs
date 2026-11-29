@@ -230,8 +230,17 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
                     .color(theme::rgb(t.text)),
             );
             widgets::pill(ui, t, &open.to_string(), widgets::Tone::Neutral);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().item_spacing.x = 2.0;
+            widgets::trailing(ui, "comments-actions", |ui| {
+                let add = ui
+                    .add_enabled_ui(s.editable, |ui| {
+                        widgets::icon_btn(ui, t, icons::PLUS, "Add a comment at the playhead", &add_keys)
+                    })
+                    .inner;
+                let add = widgets::why_disabled(add, LOCKED);
+                if add.clicked() {
+                    add_at_playhead(state, s, io);
+                }
                 let send = ui
                     .add_enabled_ui(open > 0, |ui| {
                         widgets::icon_btn(
@@ -249,15 +258,6 @@ pub(super) fn panel(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut 
                 {
                     io.actions.push(Action::ChatInbox(text));
                     state.status = format!("sent {open} comments to chat");
-                }
-                let add = ui
-                    .add_enabled_ui(s.editable, |ui| {
-                        widgets::icon_btn(ui, t, icons::PLUS, "Add a comment at the playhead", &add_keys)
-                    })
-                    .inner;
-                let add = widgets::why_disabled(add, LOCKED);
-                if add.clicked() {
-                    add_at_playhead(state, s, io);
                 }
             });
         });
@@ -419,37 +419,8 @@ fn item(
                         .font(theme::font(theme::SMALL_SIZE))
                         .color(theme::rgb(t.text_muted)),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    let delete = ui
-                        .add_enabled_ui(s.editable, |ui| {
-                            widgets::icon_toggle_sized(
-                                ui,
-                                t,
-                                icons::TRASH,
-                                "Delete",
-                                "",
-                                false,
-                                theme::COMPACT_HEIGHT,
-                            )
-                        })
-                        .inner;
-                    let delete = widgets::why_disabled(delete, LOCKED);
-                    if delete.clicked() {
-                        state.comment_edit = None;
-                        state.comment_sel = None;
-                        edits.push((
-                            "delete comment".to_owned(),
-                            Box::new(move |p: &mut Plan| {
-                                if i < p.comments.len() {
-                                    p.comments.remove(i);
-                                    true
-                                } else {
-                                    false
-                                }
-                            }),
-                        ));
-                    }
+                ui.spacing_mut().item_spacing.x = 0.0;
+                widgets::trailing(ui, "comment-actions", |ui| {
                     let (glyph, label) = if c.resolved {
                         (icons::ROTATE_CCW, "Reopen")
                     } else {
@@ -478,6 +449,35 @@ fn item(
                                     c.resolved = done;
                                     true
                                 })
+                            }),
+                        ));
+                    }
+                    let delete = ui
+                        .add_enabled_ui(s.editable, |ui| {
+                            widgets::icon_toggle_sized(
+                                ui,
+                                t,
+                                icons::TRASH,
+                                "Delete",
+                                "",
+                                false,
+                                theme::COMPACT_HEIGHT,
+                            )
+                        })
+                        .inner;
+                    let delete = widgets::why_disabled(delete, LOCKED);
+                    if delete.clicked() {
+                        state.comment_edit = None;
+                        state.comment_sel = None;
+                        edits.push((
+                            "delete comment".to_owned(),
+                            Box::new(move |p: &mut Plan| {
+                                if i < p.comments.len() {
+                                    p.comments.remove(i);
+                                    true
+                                } else {
+                                    false
+                                }
                             }),
                         ));
                     }

@@ -199,30 +199,61 @@ pub(super) fn bar(ctx: &PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         return;
     };
     let mut close = false;
-    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        if widgets::icon_toggle_sized(ui, theme, icons::X, "Close find", "Escape", false, 24.0)
-            .clicked()
-        {
+    // The field fills the row up to the counter and the buttons, which are
+    // drawn after it, left to right, so Tab meets them as they read.
+    let free = ui.available_rect_before_wrap();
+    let controls = widgets::Trailing::new(ui.ctx(), ui.make_persistent_id("find-controls"), free);
+    let lead = egui::Rect::from_min_max(
+        free.min,
+        egui::pos2((controls.left() - 2.0).max(free.left()), free.bottom()),
+    );
+    let mut head = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(lead)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let size = Vec2::new(head.available_width().max(60.0), 24.0);
+    let (rect, _) = head.allocate_exact_size(size, egui::Sense::hover());
+    let field = widgets::field_frame(
+        &mut head,
+        theme,
+        rect,
+        &mut find.query,
+        "Find in chat",
+        Some(icons::SEARCH),
+    );
+    if find.focus {
+        field.request_focus();
+        find.focus = false;
+    }
+    if field.changed() {
+        find.current = 0;
+        find.scroll = true;
+    }
+    if field.lost_focus() {
+        let (enter, shift, escape) = ui.input(|i| {
+            (
+                i.key_pressed(egui::Key::Enter),
+                i.modifiers.shift,
+                i.key_pressed(egui::Key::Escape),
+            )
+        });
+        if escape {
             close = true;
+        } else if enter {
+            find.step(!shift, total);
+            find.focus = true;
         }
+    }
+    controls.show(ui, 2.0, |ui| {
+        ui.add_space(SPACE_XS);
+        ui.label(
+            RichText::new(counter(find.current, total))
+                .font(theme::tabular(ui.ctx(), theme::SMALL_SIZE))
+                .color(theme::rgb(theme.text_muted)),
+        );
+        ui.add_space(SPACE_XS);
         let enabled = total > 0;
-        let next = ui
-            .add_enabled_ui(enabled, |ui| {
-                widgets::icon_toggle_sized(
-                    ui,
-                    theme,
-                    icons::CHEVRON_DOWN,
-                    "Next match",
-                    "Enter",
-                    false,
-                    24.0,
-                )
-            })
-            .inner;
-        if widgets::why_disabled(next, "No matches").clicked() {
-            find.step(true, total);
-        }
         let previous = ui
             .add_enabled_ui(enabled, |ui| {
                 widgets::icon_toggle_sized(
@@ -239,48 +270,27 @@ pub(super) fn bar(ctx: &PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         if widgets::why_disabled(previous, "No matches").clicked() {
             find.step(false, total);
         }
-        ui.add_space(SPACE_XS);
-        ui.label(
-            RichText::new(counter(find.current, total))
-                .font(theme::tabular(ui.ctx(), theme::SMALL_SIZE))
-                .color(theme::rgb(theme.text_muted)),
-        );
-        ui.add_space(SPACE_XS);
-        ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-            let size = Vec2::new(ui.available_width().max(60.0), 24.0);
-            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-            let field = widgets::field_frame(
-                ui,
-                theme,
-                rect,
-                &mut find.query,
-                "Find in chat",
-                Some(icons::SEARCH),
-            );
-            if find.focus {
-                field.request_focus();
-                find.focus = false;
-            }
-            if field.changed() {
-                find.current = 0;
-                find.scroll = true;
-            }
-            if field.lost_focus() {
-                let (enter, shift, escape) = ui.input(|i| {
-                    (
-                        i.key_pressed(egui::Key::Enter),
-                        i.modifiers.shift,
-                        i.key_pressed(egui::Key::Escape),
-                    )
-                });
-                if escape {
-                    close = true;
-                } else if enter {
-                    find.step(!shift, total);
-                    find.focus = true;
-                }
-            }
-        });
+        let next = ui
+            .add_enabled_ui(enabled, |ui| {
+                widgets::icon_toggle_sized(
+                    ui,
+                    theme,
+                    icons::CHEVRON_DOWN,
+                    "Next match",
+                    "Enter",
+                    false,
+                    24.0,
+                )
+            })
+            .inner;
+        if widgets::why_disabled(next, "No matches").clicked() {
+            find.step(true, total);
+        }
+        if widgets::icon_toggle_sized(ui, theme, icons::X, "Close find", "Escape", false, 24.0)
+            .clicked()
+        {
+            close = true;
+        }
     });
     if close {
         state.find = None;

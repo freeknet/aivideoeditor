@@ -248,10 +248,11 @@ your own on those pages.
 
 | Need | Use | Notes |
 |---|---|---|
-| a panel's top row | `panel_header(ui, theme, "Title", \|ui\| { right-side controls })` | title drawn as the open tab pill; right side laid out right to left |
+| a panel's top row | `panel_header(ui, theme, "Title", \|ui\| { right-side controls })` | title drawn as the open tab pill; the right-side controls sit flush with the far end, written (and met by Tab) in the order they read |
 | a panel's top row with several views | `panel_bar(ui, theme, \|ui\| { tab_strip(..); }, \|ui\| { .. })` | |
 | views of one panel | `tab_strip(ui, theme, &mut current, &[(A, "A"), (B, "B")])` | 28 px pills, 12 px Medium, open one ink 12 % |
-| a toolbar under a panel header | `toolbar_row(ui, height, &mut cx, \|ui, cx\| { left }, \|ui, cx\| { right })` | borderless, 2 px between items; `right` is laid out first (right to left) so it always fits, `left` gets the rest, clipped short of it; both sides share `cx` |
+| a toolbar under a panel header | `toolbar_row(ui, height, &mut cx, \|ui, cx\| { left }, \|ui, cx\| { right })` | borderless, 2 px between items; `right` sits flush with the far end in the width it took last frame, so it always fits, `left` gets the rest, clipped short of it; both are drawn left to right, `left` first, so Tab meets the row as it reads; both sides share `cx` |
+| controls flush with the right end of a row | `trailing(ui, "name", \|ui\| { .. })`, `split_row(ui, "name", \|ui\| { lead }, \|ui\| { trail })`, or `Trailing` for a hand-placed row | never `Layout::right_to_left` for a group of controls: egui's Tab order is drawing order, so a right-to-left group is tabbed backwards. Write the controls in the order they appear; the group sits in the width it took last frame, and a change of width re-lays the frame before it is shown |
 | a menu trigger that names its current choice | `dropdown_button(ui, theme, "Best", "Sort by", open)` | ghost, 28 px, 12 px Medium, muted until hovered or `open`, trailing chevron; hand the response to `egui::Popup::menu` |
 | an icon-only action | `icon_btn(ui, theme, icons::X, "Close", keys)` | egui-material3's standard icon button, 28 px, square shape, the 16 px Lucide glyph via `Icon::glyph` (`widgets::lucide`) and `icon_size`; `min_touch_target(false)`, so it takes exactly its square; tooltip with `kbd` keys; `keys` may be `""` |
 | an icon toggle | `icon_toggle(ui, theme, glyph, label, keys, on)` | Material's toggle icon button (primary icon when on, toggled state for screen readers); `icon_toggle_sized(.., size)` for 24/32/36 px |

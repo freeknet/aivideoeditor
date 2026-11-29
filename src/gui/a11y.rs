@@ -207,6 +207,48 @@ mod tests {
         seen
     }
 
+    /// The name and place of each control Tab visits from where the focus
+    /// is, once round (or at most `limit` presses).
+    fn tab_stops(h: &mut H, limit: usize) -> Vec<(String, egui::Rect)> {
+        let mut seen: Vec<(String, egui::Rect)> = Vec::new();
+        for _ in 0..limit {
+            tab(h, false);
+            let Some((name, rect)) = h
+                .root()
+                .children_recursive()
+                .find(|n| n.accesskit_node().is_focused())
+                .map(|n| (name_of(&n.accesskit_node()), n.rect()))
+            else {
+                continue;
+            };
+            if seen.first().is_some_and(|(first, _)| *first == name) {
+                break;
+            }
+            seen.push((name, rect));
+        }
+        seen
+    }
+
+    /// Neighbouring Tab stops that sit side by side on one row of controls
+    /// (the same centre line, neither taller than a header) but run right
+    /// to left, described. A control inside the one before it (a tab's
+    /// close button) is not beside it.
+    fn backwards_in_a_row(stops: &[(String, egui::Rect)]) -> Vec<String> {
+        stops
+            .windows(2)
+            .filter_map(|pair| {
+                let [(a, ra), (b, rb)] = pair else {
+                    return None;
+                };
+                let small = ra.height() <= 40.0 && rb.height() <= 40.0;
+                let one_row = (ra.center().y - rb.center().y).abs() < 1.0;
+                let inside = ra.contains_rect(*rb);
+                (small && one_row && !inside && rb.center().x < ra.center().x)
+                    .then(|| format!("{a:?} at {ra:?}, then {b:?} at {rb:?}"))
+            })
+            .collect()
+    }
+
     /// Checks `names` come up in `seen` in this order (each found after the
     /// one before it).
     fn assert_in_order(seen: &[String], names: &[&str], what: &str) -> anyhow::Result<()> {
@@ -697,6 +739,101 @@ mod tests {
             focused(&h).as_deref(),
             Some("V1: the cut's shots"),
             "closing it hands the focus back to V1"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn headers_and_toolbars_take_tab_left_to_right() -> anyhow::Result<()> {
+        let (_dir, work) = night()?;
+        let mut h = harness(Some(work), Page::Review);
+        let seen = tab_cycle(&mut h, false, 300);
+        assert_in_order(
+            &seen,
+            &[
+                "Chats",
+                "Find in chat",
+                "History: applied proposals and versions of the cut",
+                "Assistant settings: model key, local server, autonomy",
+                "Shots",
+                "Fold the browser",
+                "Grid view",
+                "List view",
+            ],
+            "the chat header, then the browser's header and toolbar",
+        )?;
+        let pages: [(Page, &[&str]); 3] = [
+            (
+                Page::People,
+                &[
+                    "Confirm queue: one doubtful clip at a time, Y / N / S",
+                    "Assign a clip range to a person (clip@from-to)",
+                ],
+            ),
+            (
+                Page::Music,
+                &[
+                    "Show the beat grid",
+                    "Re-analyse the beats (your fixes are kept)",
+                    "Music keys and gestures",
+                ],
+            ),
+            (
+                Page::Plan,
+                &[
+                    "Storyboard: shot cards with their notes, by song section",
+                    "Zoom to fit",
+                ],
+            ),
+        ];
+        for (page, names) in pages {
+            let (_dir, work) = night()?;
+            let mut h = harness(Some(work), page);
+            let seen = tab_cycle(&mut h, false, 300);
+            assert_in_order(&seen, names, &format!("{page:?}"))?;
+        }
+        let (_dir, work) = night()?;
+        let mut h = harness(Some(work), Page::Night);
+        let seen = tab_cycle(&mut h, false, 300);
+        assert_in_order(
+            &seen,
+            &[
+                "New project: pick the folder your clips are in",
+                "Open a project's footage or _ave folder",
+                "Rescan the projects",
+            ],
+            "Home's Projects header",
+        )
+    }
+
+    #[test]
+    fn tab_runs_left_to_right_along_every_row() -> anyhow::Result<()> {
+        let mut problems: Vec<String> = Vec::new();
+        let mut h = harness(None, Page::Night);
+        problems.extend(
+            backwards_in_a_row(&tab_stops(&mut h, 150))
+                .into_iter()
+                .map(|p| format!("Home: {p}")),
+        );
+        for page in [
+            Page::Night,
+            Page::Review,
+            Page::People,
+            Page::Music,
+            Page::Plan,
+            Page::Deliver,
+        ] {
+            let (_dir, work) = night()?;
+            let mut h = harness(Some(work), page);
+            problems.extend(
+                backwards_in_a_row(&tab_stops(&mut h, 300))
+                    .into_iter()
+                    .map(|p| format!("{page:?}: {p}")),
+            );
+        }
+        assert!(
+            problems.is_empty(),
+            "Tab runs right to left along a row: {problems:#?}"
         );
         Ok(())
     }

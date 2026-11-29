@@ -1186,7 +1186,8 @@ fn set_page_option(ctx: &mut PageCtx<'_>, key: &str, value: toml::Value) -> Opti
 }
 
 /// The panel's top row: the Chats button and list, the chat's title (or
-/// the find bar), then find, history and settings.
+/// the find bar), then find, history and settings, drawn in that order so
+/// Tab meets them as they read.
 fn header(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
     let theme = ctx.theme;
     let find_keys = crate::gui::ui::keymap::command("chat-find")
@@ -1196,38 +1197,32 @@ fn header(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         theme,
         |ui| {
             chats::menu(ctx, state, ui);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if widgets::icon_toggle_sized(
-                    ui,
-                    theme,
-                    icons::SETTINGS_2,
-                    "Assistant settings: model key, local server, autonomy",
-                    "",
-                    state.settings_open,
-                    32.0,
-                )
-                .clicked()
-                {
-                    state.settings_open = !state.settings_open;
-                }
-                if widgets::icon_toggle_sized(
-                    ui,
-                    theme,
-                    icons::HISTORY,
-                    "History: applied proposals and versions of the cut",
-                    "",
-                    state.tab == Tab::History,
-                    32.0,
-                )
-                .clicked()
-                {
-                    state.tab = match state.tab {
-                        Tab::Chat => Tab::History,
-                        Tab::History => Tab::Chat,
-                    };
-                }
-                let finding = state.find.is_some() && state.tab == Tab::Chat;
+            let finding = state.find.is_some() && state.tab == Tab::Chat;
+            // The title (or find bar) fills the row up to the buttons at
+            // its end.
+            let free = ui.available_rect_before_wrap();
+            let buttons = widgets::Trailing::new(
+                ui.ctx(),
+                ui.make_persistent_id("chat-header-buttons"),
+                free,
+            );
+            let gap = ui.spacing().item_spacing.x;
+            let lead = egui::Rect::from_min_max(
+                free.min,
+                egui::pos2((buttons.left() - gap).max(free.left()), free.bottom()),
+            );
+            let mut head = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(lead)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            head.spacing_mut().item_spacing.x = 2.0;
+            if finding {
+                find::bar(ctx, state, &mut head);
+            } else {
+                chats::title(ctx, state, &mut head);
+            }
+            buttons.show(ui, 2.0, |ui| {
                 if widgets::icon_toggle_sized(
                     ui,
                     theme,
@@ -1245,14 +1240,35 @@ fn header(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                         chats::open_find(state);
                     }
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    if finding {
-                        find::bar(ctx, state, ui);
-                    } else {
-                        chats::title(ctx, state, ui);
-                    }
-                });
+                if widgets::icon_toggle_sized(
+                    ui,
+                    theme,
+                    icons::HISTORY,
+                    "History: applied proposals and versions of the cut",
+                    "",
+                    state.tab == Tab::History,
+                    32.0,
+                )
+                .clicked()
+                {
+                    state.tab = match state.tab {
+                        Tab::Chat => Tab::History,
+                        Tab::History => Tab::Chat,
+                    };
+                }
+                if widgets::icon_toggle_sized(
+                    ui,
+                    theme,
+                    icons::SETTINGS_2,
+                    "Assistant settings: model key, local server, autonomy",
+                    "",
+                    state.settings_open,
+                    32.0,
+                )
+                .clicked()
+                {
+                    state.settings_open = !state.settings_open;
+                }
             });
         },
         |_| {},
@@ -1613,13 +1629,13 @@ fn composer(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                 let waiting = signing_in(state);
                 let (mut retry, mut sign_in) = (false, false);
                 look::notice_row(ui, theme, &note, look::Tone::Hint, |ui| {
+                    if down && widgets::ghost_button(ui, theme, "Retry Claude Code").clicked() {
+                        retry = true;
+                    }
                     if waiting {
                         widgets::muted(ui, theme, "Waiting for the browser…");
                     } else if down && can_sign_in {
                         sign_in = widgets::ghost_button(ui, theme, "Sign in").clicked();
-                    }
-                    if down && widgets::ghost_button(ui, theme, "Retry Claude Code").clicked() {
-                        retry = true;
                     }
                 });
                 if retry {
@@ -1873,12 +1889,12 @@ fn queued_rows(ctx: &PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         let line = format!("Waiting to send: {short}");
         ui.push_id(("queued", k), |ui| {
             look::notice_row(ui, theme, &line, look::Tone::Hint, |ui| {
-                if widgets::ghost_button(ui, theme, "Cancel and edit").clicked() {
-                    edit = Some(k);
-                }
                 let r = widgets::ghost_button(ui, theme, "Send now");
                 if widgets::tip(r, theme, "Stop the reply and send this now", "").clicked() {
                     now = Some(k);
+                }
+                if widgets::ghost_button(ui, theme, "Cancel and edit").clicked() {
+                    edit = Some(k);
                 }
             });
         });
@@ -2177,22 +2193,39 @@ fn toolbar(
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
                 add_menu(ctx, state, ui);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    if let Some(turn) = &state.turn {
-                        if widgets::filled_icon_button(
-                            ui,
-                            theme,
-                            widgets::ButtonKind::Secondary,
-                            icons::SQUARE,
-                            "Stop",
-                            "",
-                            32.0,
+                // Left to right, as they read (and Tab meets them): how
+                // full the context is, the model, then send or stop.
+                widgets::trailing(ui, "composer-actions", |ui| {
+                    if let Some((used, window)) =
+                        state.chat.as_ref().and_then(|c| context_use(&c.log))
+                    {
+                        let pct = (used as f64 * 100.0 / window as f64).round().min(100.0);
+                        ui.label(
+                            RichText::new(format!("Context {pct:.0}%"))
+                                .font(theme::tabular(ui.ctx(), theme::SMALL_SIZE))
+                                .color(theme::rgb(if pct >= 85.0 {
+                                    theme.warning
+                                } else {
+                                    theme.text_faint
+                                })),
                         )
-                        .clicked()
-                        {
-                            turn.cancel.store(true, Ordering::Relaxed);
-                        }
+                        .hint(format!(
+                            "{} of {} tokens: how full the model's context was after the last \
+                             reply. Start a new chat when it fills up.",
+                            kilo(used),
+                            kilo(window)
+                        ));
+                        ui.add_space(SPACE_XS);
+                    }
+                    model_menu(ctx, state, ui);
+                    ui.add_space(SPACE_XS);
+                    if let Some(turn) = &state.turn {
+                        ui.label(
+                            RichText::new(format!("{:.0}s", turn.started.elapsed().as_secs_f32()))
+                                .font(theme::tabular(ui.ctx(), theme::TINY_SIZE))
+                                .color(theme::rgb(theme.text_faint)),
+                        );
+                        ui.add_space(SPACE_XS);
                         // Sent now, it waits for the reply to finish.
                         if !state.input.trim().is_empty()
                             && widgets::filled_icon_button(
@@ -2208,12 +2241,19 @@ fn toolbar(
                         {
                             *send = Some(state.input.clone());
                         }
-                        ui.add_space(SPACE_XS);
-                        ui.label(
-                            RichText::new(format!("{:.0}s", turn.started.elapsed().as_secs_f32()))
-                                .font(theme::tabular(ui.ctx(), theme::TINY_SIZE))
-                                .color(theme::rgb(theme.text_faint)),
-                        );
+                        if widgets::filled_icon_button(
+                            ui,
+                            theme,
+                            widgets::ButtonKind::Secondary,
+                            icons::SQUARE,
+                            "Stop",
+                            "",
+                            32.0,
+                        )
+                        .clicked()
+                        {
+                            turn.cancel.store(true, Ordering::Relaxed);
+                        }
                     } else {
                         let can = blocked.is_none() && !state.input.trim().is_empty();
                         let r = ui
@@ -2233,29 +2273,6 @@ fn toolbar(
                         if r.clicked() {
                             *send = Some(state.input.clone());
                         }
-                    }
-                    ui.add_space(SPACE_XS);
-                    model_menu(ctx, state, ui);
-                    if let Some((used, window)) =
-                        state.chat.as_ref().and_then(|c| context_use(&c.log))
-                    {
-                        let pct = (used as f64 * 100.0 / window as f64).round().min(100.0);
-                        ui.add_space(SPACE_XS);
-                        ui.label(
-                            RichText::new(format!("Context {pct:.0}%"))
-                                .font(theme::tabular(ui.ctx(), theme::SMALL_SIZE))
-                                .color(theme::rgb(if pct >= 85.0 {
-                                    theme.warning
-                                } else {
-                                    theme.text_faint
-                                })),
-                        )
-                        .hint(format!(
-                            "{} of {} tokens: how full the model's context was after the last \
-                             reply. Start a new chat when it fills up.",
-                            kilo(used),
-                            kilo(window)
-                        ));
                     }
                 });
             });
@@ -4638,30 +4655,11 @@ fn history(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                                     .font(theme::medium(ui.ctx(), theme::BODY_SIZE))
                                     .color(theme::rgb(theme.text)),
                             );
-                            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                ui.spacing_mut().item_spacing.x = 2.0;
-                                if !current {
-                                    let r = widgets::ghost_button(ui, theme, "Restore");
-                                    if widgets::tip(
-                                        r,
-                                        theme,
-                                        "Make this the current cut (saved as a new version)",
-                                        "",
-                                    )
-                                    .clicked()
-                                    {
-                                        restore = Some((v.n, v.path.clone()));
-                                    }
-                                }
-                                if widgets::icon_btn(ui, theme, icons::PLAY, "Play this version", "")
-                                    .clicked()
-                                {
-                                    play_version = Some(v.path.clone());
-                                }
-                                if current {
-                                    widgets::pill(ui, theme, "current", widgets::Tone::Neutral);
-                                }
-                                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 2.0;
+                            widgets::split_row(
+                                ui,
+                                "version-actions",
+                                |ui| {
                                     let mut job = egui::text::LayoutJob::simple_singleline(
                                         v.header
                                             .split(" · ")
@@ -4676,8 +4674,37 @@ fn history(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                                     job.wrap.break_anywhere = true;
                                     ui.add(egui::Label::new(job))
                                         .hint(v.header.clone());
-                                });
-                            });
+                                },
+                                |ui| {
+                                    if current {
+                                        widgets::pill(ui, theme, "current", widgets::Tone::Neutral);
+                                    }
+                                    if widgets::icon_btn(
+                                        ui,
+                                        theme,
+                                        icons::PLAY,
+                                        "Play this version",
+                                        "",
+                                    )
+                                    .clicked()
+                                    {
+                                        play_version = Some(v.path.clone());
+                                    }
+                                    if !current {
+                                        let r = widgets::ghost_button(ui, theme, "Restore");
+                                        if widgets::tip(
+                                            r,
+                                            theme,
+                                            "Make this the current cut (saved as a new version)",
+                                            "",
+                                        )
+                                        .clicked()
+                                        {
+                                            restore = Some((v.n, v.path.clone()));
+                                        }
+                                    }
+                                },
+                            );
                         });
                     }
                 });

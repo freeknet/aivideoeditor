@@ -659,12 +659,8 @@ pub(super) fn view(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut U
             for w in &whole_plan {
                 widgets::pill(ui, t, w, widgets::Tone::Warning);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if widgets::icon_btn(ui, t, icons::X, "Close compare", "Esc").clicked() {
-                    do_close = true;
-                }
-                ui.add_space(theme::SPACE_XS);
+            ui.spacing_mut().item_spacing.x = 2.0;
+            widgets::trailing(ui, "compare-actions", |ui| {
                 let adopt = ui
                     .add_enabled_ui(s.editable && n > 0, |ui| {
                         widgets::button_with(
@@ -695,6 +691,10 @@ pub(super) fn view(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut U
                 );
                 if adopt.clicked() {
                     do_adopt = true;
+                }
+                ui.add_space(theme::SPACE_XS);
+                if widgets::icon_btn(ui, t, icons::X, "Close compare", "Esc").clicked() {
+                    do_close = true;
                 }
             });
         },

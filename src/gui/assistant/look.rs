@@ -383,7 +383,8 @@ pub(super) enum Tone {
 
 /// A notice row at the top of the composer box: at least 32 px, 8 x 12
 /// padding, 12 px text in its tone, a hairline under it. `trailing` draws
-/// controls at its right end (a dismiss button, a retry).
+/// controls at its right end (a dismiss button, a retry), written in the
+/// order they appear.
 /// In a narrow chat the controls go on a line of their own under the text,
 /// so a couple of buttons cannot squeeze the text into a column of one
 /// word per line.
@@ -423,19 +424,36 @@ pub(super) fn notice_row(
                     label(ui);
                 });
                 // Top-aligned, so an empty `trailing` takes no height.
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), trailing);
+                widgets::trailing_aligned(ui, "notice-controls", egui::Align::Min, trailing);
                 return;
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = SPACE_SM;
                 icons::icon(ui, glyph, icons::SMALL, color);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    trailing(ui);
-                    ui.with_layout(
+                // The text wraps in what the controls leave; they are drawn
+                // after it, left to right, so Tab meets them as they read.
+                let free = ui.available_rect_before_wrap();
+                let controls = widgets::Trailing::new(
+                    ui.ctx(),
+                    ui.make_persistent_id("notice-controls"),
+                    free,
+                );
+                let text_rect = egui::Rect::from_min_max(
+                    free.min,
+                    egui::pos2((controls.left() - SPACE_SM).max(free.left()), free.bottom()),
+                );
+                // The response is not needed: the text is drawn.
+                let _ = ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(text_rect).layout(
                         egui::Layout::left_to_right(egui::Align::Center).with_main_wrap(true),
-                        label,
-                    );
-                });
+                    ),
+                    label,
+                );
+                let ((), taken) =
+                    controls.show_aligned(ui, SPACE_SM, egui::Align::Center, trailing);
+                if taken.is_positive() {
+                    ui.advance_cursor_after_rect(taken);
+                }
             });
         });
     let rect = frame.response.rect;

@@ -164,25 +164,33 @@ fn path_row(
     let theme = ctx.theme;
     let mut action = None;
     parts::form_row(ui, theme, label, |ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-            if clearable && path.is_some() {
-                if widgets::icon_btn(ui, theme, icons::X, &format!("Clear {label}"), "").clicked() {
-                    action = Some(RowAction::Clear);
+        ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
+        widgets::split_row(
+            ui,
+            "path-buttons",
+            |ui| {
+                let width = ui.available_width();
+                parts::path_box(ui, theme, glyph, path, placeholder, width);
+            },
+            |ui| {
+                ui.add_space(theme::SPACE_XS);
+                if widgets::outline_button(ui, theme, "Change\u{2026}")
+                    .hint(format!("Choose the {}", label.to_lowercase()))
+                    .clicked()
+                {
+                    action = Some(RowAction::Change);
                 }
-            } else {
-                ui.add_space(theme::CONTROL_HEIGHT + theme::SPACE_XS);
-            }
-            if widgets::outline_button(ui, theme, "Change\u{2026}")
-                .hint(format!("Choose the {}", label.to_lowercase()))
-                .clicked()
-            {
-                action = Some(RowAction::Change);
-            }
-            ui.add_space(theme::SPACE_XS);
-            let width = ui.available_width();
-            parts::path_box(ui, theme, glyph, path, placeholder, width);
-        });
+                if clearable && path.is_some() {
+                    if widgets::icon_btn(ui, theme, icons::X, &format!("Clear {label}"), "")
+                        .clicked()
+                    {
+                        action = Some(RowAction::Clear);
+                    }
+                } else {
+                    ui.add_space(theme::CONTROL_HEIGHT);
+                }
+            },
+        );
     });
     ui.add_space(theme::SPACE_XS + 2.0);
     action
@@ -562,44 +570,50 @@ fn recipe_table(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) {
         });
         ui.add_space(theme::SPACE_XS + 2.0);
         parts::form_row(ui, theme, "Output folder", |ui| {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                if loaded.recipe.output_dir.is_some() {
-                    if widgets::icon_btn(
-                        ui,
-                        theme,
-                        icons::ROTATE_CCW,
-                        "Back to the default output folder",
-                        "",
-                    )
-                    .clicked()
-                    {
-                        loaded.recipe.output_dir = None;
-                        changed = true;
+            ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
+            widgets::split_row(
+                ui,
+                "output-buttons",
+                |ui| {
+                    let width = ui.available_width();
+                    parts::output_box(ui, theme, &out, width);
+                },
+                |ui| {
+                    ui.add_space(theme::SPACE_XS);
+                    if widgets::outline_button(ui, theme, "Change\u{2026}").clicked() {
+                        let night = recipe::night_dir(&loaded.work);
+                        if let Some(dir) = rfd::FileDialog::new()
+                            .set_title("Where the project's videos go")
+                            .set_directory(&night)
+                            .pick_folder()
+                        {
+                            loaded.recipe.output_dir = Some(
+                                dir.strip_prefix(&night)
+                                    .map_or(dir.clone(), Path::to_path_buf)
+                                    .display()
+                                    .to_string(),
+                            );
+                            changed = true;
+                        }
                     }
-                } else {
-                    ui.add_space(theme::CONTROL_HEIGHT + theme::SPACE_XS);
-                }
-                if widgets::outline_button(ui, theme, "Change\u{2026}").clicked() {
-                    let night = recipe::night_dir(&loaded.work);
-                    if let Some(dir) = rfd::FileDialog::new()
-                        .set_title("Where the project's videos go")
-                        .set_directory(&night)
-                        .pick_folder()
-                    {
-                        loaded.recipe.output_dir = Some(
-                            dir.strip_prefix(&night)
-                                .map_or(dir.clone(), Path::to_path_buf)
-                                .display()
-                                .to_string(),
-                        );
-                        changed = true;
+                    if loaded.recipe.output_dir.is_some() {
+                        if widgets::icon_btn(
+                            ui,
+                            theme,
+                            icons::ROTATE_CCW,
+                            "Back to the default output folder",
+                            "",
+                        )
+                        .clicked()
+                        {
+                            loaded.recipe.output_dir = None;
+                            changed = true;
+                        }
+                    } else {
+                        ui.add_space(theme::CONTROL_HEIGHT);
                     }
-                }
-                ui.add_space(theme::SPACE_XS);
-                let width = ui.available_width();
-                parts::output_box(ui, theme, &out, width);
-            });
+                },
+            );
         });
         ui.add_space(theme::SPACE_XS + 2.0);
         parts::form_row(ui, theme, "Encoder", |ui| {

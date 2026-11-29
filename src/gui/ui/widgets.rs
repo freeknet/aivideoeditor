@@ -715,9 +715,10 @@ pub fn focus_visible(ctx: &egui::Context) {
 // The design system's components (see the module docs and docs/DESIGN.md).
 // ---------------------------------------------------------------------------
 
-/// The row at the top of a panel: `title` on the left, `right` laid out
-/// right to left at the other end, [`theme::PANEL_HEADER_HEIGHT`] tall with
-/// a hairline under it. Call it first in the panel; see [`panel_bar`].
+/// The row at the top of a panel: `title` on the left, `right` flush with
+/// the other end (written in the order its controls appear),
+/// [`theme::PANEL_HEADER_HEIGHT`] tall with a hairline under it. Call it
+/// first in the panel; see [`panel_bar`].
 ///
 /// Selects has no bold panel titles: the title is the panel's one open tab,
 /// a [`tab`] pill (12 px Medium on ink 12 %). A panel with several views
@@ -763,7 +764,9 @@ fn title_pill(ui: &mut Ui, theme: &Palette, title: &str) -> Response {
 }
 
 /// A panel header with any content on the left (a [`tab_strip`], a menu)
-/// and `right` at the other end, laid out right to left.
+/// and `right` flush with the other end: a [`Trailing`] group, laid out
+/// left to right after `left`, so Tab meets the whole bar in the order it
+/// reads. Write `right`'s controls in the order they appear.
 ///
 /// Every docked panel's frame insets its contents by
 /// [`theme::PANEL_INSET`]; called first in a panel, the bar bleeds back
@@ -815,11 +818,9 @@ pub fn panel_bar<R>(
     );
     bar.spacing_mut().item_spacing.x = 2.0;
     left(&mut bar);
-    bar.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        right(ui)
-    })
-    .inner
+    let free = bar.available_rect_before_wrap();
+    Trailing::new(ui.ctx(), bar.make_persistent_id("panel-bar-right"), free)
+        .show(&mut bar, 2.0, right)
 }
 
 /// The button variants: Selects' `buttonVariants`, the ones this app uses.
@@ -1128,11 +1129,13 @@ pub fn dropdown_button(
 }
 
 /// A borderless toolbar row under a panel header (Selects' Project
-/// toolbar): `height` tall, 2 px between items. `right` sits right to left
-/// from the far end, in the width it took last frame, so it always fits;
-/// `left` gets what is left, left to right, clipped short of it. `left` is
-/// drawn first, so the keyboard's Tab meets the row from its left end.
-/// Both sides are handed `cx`, whatever they both need to change.
+/// toolbar): `height` tall, 2 px between items. `right` sits flush with
+/// the far end (a [`Trailing`] group, in the width it took last frame, so
+/// it always fits); `left` gets what is left, left to right, clipped short
+/// of it. Both sides are laid out left to right, `left` first, so the
+/// keyboard's Tab meets the row in the order it reads: write `right`'s
+/// controls in the order they appear. Both sides are handed `cx`, whatever
+/// they both need to change.
 pub fn toolbar_row<C>(
     ui: &mut Ui,
     height: f32,
@@ -1144,14 +1147,9 @@ pub fn toolbar_row<C>(
         .available_width()
         .min(ui.clip_rect().right() - ui.cursor().left());
     let (row, slot) = ui.allocate_exact_size(Vec2::new(width.max(0.0), height), Sense::hover());
-    let id = slot.id.with("toolbar-right-width");
-    let right_w = ui
-        .ctx()
-        .data(|d| d.get_temp::<f32>(id))
-        .unwrap_or(0.0)
-        .min(row.width());
-    let end = if right_w > 0.0 {
-        row.right() - right_w - SPACE_XS
+    let tail = Trailing::new(ui.ctx(), slot.id.with("toolbar-right-width"), row);
+    let end = if tail.width() > 0.0 {
+        tail.left() - SPACE_XS
     } else {
         row.right()
     };
@@ -1164,18 +1162,151 @@ pub fn toolbar_row<C>(
     head.set_clip_rect(head_rect.intersect(ui.clip_rect()));
     head.spacing_mut().item_spacing.x = 2.0;
     left(&mut head, cx);
-    let mut tail = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(row)
-            .layout(Layout::right_to_left(Align::Center)),
-    );
-    tail.spacing_mut().item_spacing.x = 2.0;
-    right(&mut tail, cx);
-    let used = tail.min_rect().width();
-    if (used - right_w).abs() > 0.5 {
-        ui.ctx().data_mut(|d| d.insert_temp(id, used));
-        ui.ctx().request_repaint();
+    tail.show(ui, 2.0, |ui| right(ui, cx));
+}
+
+/// A group of controls flush with the right end of a row, laid out left to
+/// right, so the keyboard's Tab meets them in the order they are read
+/// (egui's Tab order is the order controls are drawn in, and a right-to-left
+/// layout would draw the rightmost first). The group sits in the width it
+/// took last frame, remembered under its id; when that changes, the frame
+/// is laid out again before it is shown, so the group never visibly jumps.
+///
+/// Make one with [`Trailing::new`] before drawing what sits to its left
+/// (which can stop short of [`Trailing::left`]), then draw the group with
+/// [`Trailing::show`].
+#[derive(Clone, Copy, Debug)]
+pub struct Trailing {
+    /// Where its width is remembered between frames.
+    id: egui::Id,
+    /// The row it ends.
+    row: Rect,
+    /// Its width last frame, at most the row's.
+    width: f32,
+}
+
+impl Trailing {
+    /// The right end of `row`, for a group whose width is remembered under
+    /// `id`.
+    pub fn new(ctx: &egui::Context, id: egui::Id, row: Rect) -> Self {
+        let width = ctx
+            .data(|d| d.get_temp::<f32>(id))
+            .unwrap_or(0.0)
+            .clamp(0.0, row.width().max(0.0));
+        Self { id, row, width }
     }
+
+    /// The group's width last frame (0 before it has been drawn, or when it
+    /// held nothing).
+    pub fn width(&self) -> f32 {
+        self.width
+    }
+
+    /// Where the group starts: what sits to its left ends here.
+    pub fn left(&self) -> f32 {
+        self.row.right() - self.width
+    }
+
+    /// Draws the group: `add` lays its controls out left to right, in the
+    /// order they appear, `gap` apart, centred on the row. The `Ui` it gets
+    /// spans the whole row, so `ui.max_rect().width()` is the room the row
+    /// has, for a group that drops what does not fit.
+    pub fn show<R>(self, ui: &mut Ui, gap: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+        self.show_aligned(ui, gap, Align::Center, add).0
+    }
+
+    /// [`show`](Self::show) with the controls aligned `cross` on the row;
+    /// also returns the rect the group took.
+    pub fn show_aligned<R>(
+        self,
+        ui: &mut Ui,
+        gap: f32,
+        cross: Align,
+        add: impl FnOnce(&mut Ui) -> R,
+    ) -> (R, Rect) {
+        let mut group = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(self.row)
+                .layout(Layout::left_to_right(cross)),
+        );
+        group.spacing_mut().item_spacing.x = gap;
+        group.add_space(self.row.width() - self.width);
+        let start = group.cursor().left();
+        let inner = add(&mut group);
+        let taken = group.min_rect();
+        let used = (taken.right() - start).max(0.0);
+        if (used - self.width).abs() > 0.5 {
+            ui.ctx().data_mut(|d| d.insert_temp(self.id, used));
+            ui.ctx()
+                .request_discard("a right-aligned group changed width");
+        }
+        let rect = Rect::from_min_max(egui::pos2(start, taken.top()), taken.max);
+        (inner, rect)
+    }
+}
+
+/// Lays `add` out flush with the right end of the row `ui` is filling, a
+/// [`Trailing`] group named `salt` among the row's groups: the drop-in for
+/// `ui.with_layout(Layout::right_to_left(Align::Center), ..)` in a
+/// horizontal row, with the controls written in the order they appear, so
+/// Tab meets them that way. Like that layout, it takes the rest of the row.
+pub fn trailing<R>(ui: &mut Ui, salt: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
+    trailing_aligned(ui, salt, Align::Center, add)
+}
+
+/// The rest of the row `ui` is filling, split: `lead` fills it from the
+/// left, short of a [`Trailing`] group named `salt` that `trail` lays out
+/// flush with the right end. Both are drawn left to right, `lead` first,
+/// so Tab meets the row as it reads: the drop-in for a right-to-left group
+/// with a left-to-right one inside it that takes what is left.
+pub fn split_row<A, B>(
+    ui: &mut Ui,
+    salt: &str,
+    lead: impl FnOnce(&mut Ui) -> A,
+    trail: impl FnOnce(&mut Ui) -> B,
+) -> (A, B) {
+    let free = ui.available_rect_before_wrap();
+    let gap = ui.spacing().item_spacing.x;
+    let group = Trailing::new(ui.ctx(), ui.make_persistent_id(salt), free);
+    let lead_rect = Rect::from_min_max(
+        free.min,
+        egui::pos2((group.left() - gap).max(free.left()), free.bottom()),
+    );
+    let a = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(lead_rect)
+                .layout(Layout::left_to_right(Align::Center)),
+            lead,
+        )
+        .inner;
+    let (b, taken) = group.show_aligned(ui, gap, Align::Center, trail);
+    if taken.is_positive() {
+        ui.advance_cursor_after_rect(taken);
+    }
+    (a, b)
+}
+
+/// [`trailing`] with the controls aligned `cross` on the row (`Align::Min`
+/// to hang them from its top).
+pub fn trailing_aligned<R>(
+    ui: &mut Ui,
+    salt: &str,
+    cross: Align,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    let free = ui.available_rect_before_wrap();
+    let gap = ui.spacing().item_spacing.x;
+    let group = Trailing::new(ui.ctx(), ui.make_persistent_id(salt), free);
+    let (inner, taken) = group.show_aligned(ui, gap, cross, add);
+    let rest = Rect::from_min_max(
+        egui::pos2(free.left(), taken.top()),
+        egui::pos2(free.right(), taken.bottom()),
+    );
+    if rest.is_positive() {
+        ui.advance_cursor_after_rect(rest);
+    }
+    inner
 }
 
 /// The glass recipe as a frame, for anything floating over footage:

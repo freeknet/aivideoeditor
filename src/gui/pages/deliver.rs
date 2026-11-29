@@ -438,18 +438,8 @@ fn summary(ctx: &PageCtx<'_>, state: &mut State, ui: &mut egui::Ui, rows: &[Row]
                 .font(theme::tabular(ui.ctx(), theme::BODY_SIZE))
                 .color(theme::rgb(theme.text_muted)),
         );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let none = state.ticked.is_empty();
-            let clear = ui
-                .add_enabled_ui(!none, |ui| {
-                    widgets::icon_btn(ui, theme, icons::ROTATE_CCW, "Clear the ticks", "")
-                })
-                .inner;
-            let clear = widgets::why_disabled(clear, "Nothing is ticked");
-            if clear.clicked() {
-                state.ticked.clear();
-            }
+        ui.spacing_mut().item_spacing.x = 2.0;
+        widgets::trailing(ui, "tick-buttons", |ui| {
             let tick = ui
                 .add_enabled_ui(!passing.is_empty(), |ui| {
                     widgets::icon_btn(
@@ -464,6 +454,16 @@ fn summary(ctx: &PageCtx<'_>, state: &mut State, ui: &mut egui::Ui, rows: &[Row]
             let tick = widgets::why_disabled(tick, "No cut passes its check yet");
             if tick.clicked() {
                 state.ticked.extend(passing.iter().cloned());
+            }
+            let none = state.ticked.is_empty();
+            let clear = ui
+                .add_enabled_ui(!none, |ui| {
+                    widgets::icon_btn(ui, theme, icons::ROTATE_CCW, "Clear the ticks", "")
+                })
+                .inner;
+            let clear = widgets::why_disabled(clear, "Nothing is ticked");
+            if clear.clicked() {
+                state.ticked.clear();
             }
         });
     });
@@ -879,55 +879,61 @@ fn options(ctx: &PageCtx<'_>, state: &mut State, ui: &mut egui::Ui, out: &Path) 
         ui.add_space(theme::SPACE_XS + 2.0);
     };
     row(ui, "Folder", &mut |ui| {
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let open = ui
-                .add_enabled_ui(out.is_dir(), |ui| {
-                    widgets::icon_btn(
-                        ui,
-                        theme,
-                        icons::EXTERNAL_LINK,
-                        "Open the output folder",
-                        "",
-                    )
-                })
-                .inner;
-            let open = widgets::why_disabled(open, "The folder is made by the first render");
-            if open.clicked() {
-                files::open_folder(out);
-            }
-            if widgets::icon_btn(
-                ui,
-                theme,
-                icons::FOLDER_OPEN,
-                "Change the output folder",
-                "",
-            )
-            .clicked()
-            {
-                let night = recipe::night_dir(&loaded.work);
-                if let Some(dir) = rfd::FileDialog::new()
-                    .set_title("Where the project's videos go")
-                    .set_directory(if out.is_dir() {
-                        out.to_path_buf()
-                    } else {
-                        night.clone()
-                    })
-                    .pick_folder()
+        ui.spacing_mut().item_spacing.x = 2.0;
+        widgets::split_row(
+            ui,
+            "folder-buttons",
+            |ui| {
+                let width = ui.available_width();
+                parts::output_box(ui, theme, out, width);
+            },
+            |ui| {
+                ui.add_space(theme::SPACE_XS);
+                if widgets::icon_btn(
+                    ui,
+                    theme,
+                    icons::FOLDER_OPEN,
+                    "Change the output folder",
+                    "",
+                )
+                .clicked()
                 {
-                    loaded.recipe.output_dir = Some(
-                        dir.strip_prefix(&night)
-                            .map_or(dir.clone(), Path::to_path_buf)
-                            .display()
-                            .to_string(),
-                    );
-                    changed = true;
+                    let night = recipe::night_dir(&loaded.work);
+                    if let Some(dir) = rfd::FileDialog::new()
+                        .set_title("Where the project's videos go")
+                        .set_directory(if out.is_dir() {
+                            out.to_path_buf()
+                        } else {
+                            night.clone()
+                        })
+                        .pick_folder()
+                    {
+                        loaded.recipe.output_dir = Some(
+                            dir.strip_prefix(&night)
+                                .map_or(dir.clone(), Path::to_path_buf)
+                                .display()
+                                .to_string(),
+                        );
+                        changed = true;
+                    }
                 }
-            }
-            ui.add_space(theme::SPACE_XS);
-            let width = ui.available_width();
-            parts::output_box(ui, theme, out, width);
-        });
+                let open = ui
+                    .add_enabled_ui(out.is_dir(), |ui| {
+                        widgets::icon_btn(
+                            ui,
+                            theme,
+                            icons::EXTERNAL_LINK,
+                            "Open the output folder",
+                            "",
+                        )
+                    })
+                    .inner;
+                let open = widgets::why_disabled(open, "The folder is made by the first render");
+                if open.clicked() {
+                    files::open_folder(out);
+                }
+            },
+        );
     });
     row(ui, "Encoder", &mut |ui| {
         changed |= crate::gui::pages::night::settings::encoder_picker(
@@ -1554,10 +1560,16 @@ fn output_row(
                     );
                 },
             );
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if widgets::icon_btn(ui, theme, icons::COPY, "Copy the path", "").clicked() {
-                    ui.ctx().copy_text(parts::shown_path(path));
+            ui.spacing_mut().item_spacing.x = 2.0;
+            widgets::trailing(ui, "output-actions", |ui| {
+                if forced {
+                    widgets::pill(ui, theme, "unchecked", widgets::Tone::Warning)
+                        .hint("Rendered from a cut that fails its check");
+                }
+                if widgets::icon_btn(ui, theme, icons::EXTERNAL_LINK, "Show in Explorer", "")
+                    .clicked()
+                {
+                    files::reveal(path);
                 }
                 if let Some(dir) = path.parent()
                     && widgets::icon_btn(ui, theme, icons::FOLDER_OPEN, "Open the folder", "")
@@ -1565,14 +1577,8 @@ fn output_row(
                 {
                     files::open_folder(dir);
                 }
-                if widgets::icon_btn(ui, theme, icons::EXTERNAL_LINK, "Show in Explorer", "")
-                    .clicked()
-                {
-                    files::reveal(path);
-                }
-                if forced {
-                    widgets::pill(ui, theme, "unchecked", widgets::Tone::Warning)
-                        .hint("Rendered from a cut that fails its check");
+                if widgets::icon_btn(ui, theme, icons::COPY, "Copy the path", "").clicked() {
+                    ui.ctx().copy_text(parts::shown_path(path));
                 }
             });
         },

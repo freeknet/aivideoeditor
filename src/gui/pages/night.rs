@@ -320,8 +320,31 @@ fn header(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) {
                     .color(theme::rgb(theme.text_muted)),
             );
         });
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = theme::SPACE_SM;
+        ui.spacing_mut().item_spacing.x = theme::SPACE_SM;
+        widgets::trailing(ui, "night-actions", |ui| {
+            if widgets::icon_btn(
+                ui,
+                theme,
+                icons::FOLDER_OPEN,
+                "Show the work folder in Explorer",
+                "",
+            )
+            .clicked()
+            {
+                super::deliver::files::open_folder(&work);
+            }
+            if widgets::button_sized(
+                ui,
+                theme,
+                widgets::ButtonKind::Outline,
+                Some(icons::SHARE),
+                "Export\u{2026}",
+                theme::BAR_CONTROL - 4.0,
+            )
+            .clicked()
+            {
+                ctx.actions.push(Action::Go(Page::Deliver));
+            }
             let editor_keys = crate::gui::ui::keymap::command("go-shots")
                 .map(|c| c.hint(ctx.keymap))
                 .unwrap_or_default();
@@ -342,29 +365,6 @@ fn header(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) {
             .clicked()
             {
                 ctx.actions.push(Action::Go(Page::Review));
-            }
-            if widgets::button_sized(
-                ui,
-                theme,
-                widgets::ButtonKind::Outline,
-                Some(icons::SHARE),
-                "Export\u{2026}",
-                theme::BAR_CONTROL - 4.0,
-            )
-            .clicked()
-            {
-                ctx.actions.push(Action::Go(Page::Deliver));
-            }
-            if widgets::icon_btn(
-                ui,
-                theme,
-                icons::FOLDER_OPEN,
-                "Show the work folder in Explorer",
-                "",
-            )
-            .clicked()
-            {
-                super::deliver::files::open_folder(&work);
             }
         });
     });

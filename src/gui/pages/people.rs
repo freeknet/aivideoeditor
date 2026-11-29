@@ -324,31 +324,6 @@ fn toolbar(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, ops: &mut Vec<
             }
         },
         |ui, (state, ops)| {
-            let undo = state
-                .history
-                .last()
-                .map_or_else(|| "Nothing to undo".to_owned(), |l| format!("Undo {l}"));
-            let can_undo = state.history.last().is_some();
-            let response = ui
-                .add_enabled_ui(can_undo, |ui| {
-                    widgets::icon_btn(ui, palette, icons::UNDO, &undo, &undo_keys)
-                })
-                .inner;
-            let response = widgets::why_disabled(response, "Nothing to undo");
-            if response.clicked() {
-                ops.push(Op::Undo);
-            }
-            if widgets::icon_btn(
-                ui,
-                palette,
-                icons::TAG,
-                "Assign a clip range to a person (clip@from-to)",
-                "",
-            )
-            .clicked()
-            {
-                ops.push(Op::Open(range.clone()));
-            }
             let queue_on = state.queue.is_some();
             if widgets::icon_toggle(
                 ui,
@@ -365,6 +340,31 @@ fn toolbar(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, ops: &mut Vec<
                 } else {
                     Op::StartQueue
                 });
+            }
+            if widgets::icon_btn(
+                ui,
+                palette,
+                icons::TAG,
+                "Assign a clip range to a person (clip@from-to)",
+                "",
+            )
+            .clicked()
+            {
+                ops.push(Op::Open(range.clone()));
+            }
+            let undo = state
+                .history
+                .last()
+                .map_or_else(|| "Nothing to undo".to_owned(), |l| format!("Undo {l}"));
+            let can_undo = state.history.last().is_some();
+            let response = ui
+                .add_enabled_ui(can_undo, |ui| {
+                    widgets::icon_btn(ui, palette, icons::UNDO, &undo, &undo_keys)
+                })
+                .inner;
+            let response = widgets::why_disabled(response, "Nothing to undo");
+            if response.clicked() {
+                ops.push(Op::Undo);
             }
         },
     );

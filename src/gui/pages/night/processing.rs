@@ -338,8 +338,18 @@ pub(crate) fn draw(
             {
                 outcome = Some(Outcome::Back);
             }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_SM;
+            ui.spacing_mut().item_spacing.x = theme::SPACE_SM;
+            widgets::trailing(ui, "processing-actions", |ui| {
+                if active
+                    && widgets::outline_button(ui, theme, "Stop")
+                        .hint(
+                            "Stop after the clip or segment in hand; what is finished is kept, \
+                             and the next run picks up from there",
+                        )
+                        .clicked()
+                {
+                    queue.cancel(ctx.jobs);
+                }
                 let open = ui
                     .add_enabled_ui(editor_ready, |ui| {
                         widgets::button_with(
@@ -363,16 +373,6 @@ pub(crate) fn draw(
                 let open = widgets::why_disabled(open, "Unlocks when indexing finishes").clicked();
                 if open {
                     ctx.actions.push(Action::Go(Page::Review));
-                }
-                if active
-                    && widgets::outline_button(ui, theme, "Stop")
-                        .hint(
-                            "Stop after the clip or segment in hand; what is finished is kept, \
-                             and the next run picks up from there",
-                        )
-                        .clicked()
-                {
-                    queue.cancel(ctx.jobs);
                 }
             });
         });

@@ -728,22 +728,29 @@ fn row_content(
         theme::ring(theme),
     );
     let mut asked = None;
+    // Left to right, as they read (and Tab meets them): rename, archive,
+    // delete; the rect is exactly their width.
     let mut bar = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(actions)
-            .layout(Layout::right_to_left(Align::Center)),
+            .layout(Layout::left_to_right(Align::Center)),
     );
     bar.spacing_mut().item_spacing.x = 2.0;
     let named = |what: &str| format!("{what} {}", meta.title);
     // Disabled while another chat is answering.
     const BUSY: &str = "Wait for the reply in the open chat to finish first";
-    let delete = bar
-        .add_enabled_ui(enabled, |ui| {
-            widgets::icon_toggle_sized(ui, theme, icons::TRASH, &named("Delete"), "", false, 24.0)
-        })
-        .inner;
-    if widgets::why_disabled(delete, BUSY).clicked() {
-        asked = Some(RowAction::Delete);
+    if widgets::icon_toggle_sized(
+        &mut bar,
+        theme,
+        icons::PENCIL,
+        &named("Rename"),
+        "",
+        false,
+        24.0,
+    )
+    .clicked()
+    {
+        asked = Some(RowAction::Rename);
     }
     let (glyph, verb) = if meta.archived {
         (icons::EYE, "Unarchive")
@@ -758,18 +765,13 @@ fn row_content(
     if widgets::why_disabled(archive, BUSY).clicked() {
         asked = Some(RowAction::Archive);
     }
-    if widgets::icon_toggle_sized(
-        &mut bar,
-        theme,
-        icons::PENCIL,
-        &named("Rename"),
-        "",
-        false,
-        24.0,
-    )
-    .clicked()
-    {
-        asked = Some(RowAction::Rename);
+    let delete = bar
+        .add_enabled_ui(enabled, |ui| {
+            widgets::icon_toggle_sized(ui, theme, icons::TRASH, &named("Delete"), "", false, 24.0)
+        })
+        .inner;
+    if widgets::why_disabled(delete, BUSY).clicked() {
+        asked = Some(RowAction::Delete);
     }
     asked
 }
@@ -877,17 +879,10 @@ pub(super) fn tab_strip(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
     ui.add_space(SPACE_XS);
     ui.horizontal(|ui| {
         ui.set_height(theme::CONTROL_HEIGHT);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            let r = ui
-                .add_enabled_ui(!busy, |ui| {
-                    widgets::icon_toggle_sized(ui, theme, icons::PLUS, "New chat", "", false, 28.0)
-                })
-                .inner;
-            let r = widgets::why_disabled(r, "Wait for the reply to finish first");
-            if r.clicked() {
-                new = true;
-            }
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+        widgets::split_row(
+            ui,
+            "chat-tabs-row",
+            |ui| {
                 egui::ScrollArea::horizontal()
                     .id_salt("assistant-chat-tabs")
                     .auto_shrink([false, true])
@@ -940,8 +935,27 @@ pub(super) fn tab_strip(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                             }
                         });
                     });
-            });
-        });
+            },
+            |ui| {
+                let r = ui
+                    .add_enabled_ui(!busy, |ui| {
+                        widgets::icon_toggle_sized(
+                            ui,
+                            theme,
+                            icons::PLUS,
+                            "New chat",
+                            "",
+                            false,
+                            28.0,
+                        )
+                    })
+                    .inner;
+                let r = widgets::why_disabled(r, "Wait for the reply to finish first");
+                if r.clicked() {
+                    new = true;
+                }
+            },
+        );
     });
     if new && let Some(plan) = state.chat.as_ref().map(|c| c.plan.clone()) {
         new_chat(ctx, state, &plan);

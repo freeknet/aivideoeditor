@@ -69,8 +69,8 @@ pub(crate) fn reserved(ui: &Ui) -> f32 {
 
 /// Draws the bar at the bottom of what is left of `ui`: the scrub bar on
 /// its top edge, transport on the left, the timecode centred, and `right`
-/// laid out right to left at the far end (after the loop toggle). The
-/// tooltips quote the keys of `preset`.
+/// at the far end after the loop toggle, in the order its controls read.
+/// The tooltips quote the keys of `preset`.
 pub(crate) fn bar(
     p: &mut Player,
     ui: &mut Ui,
@@ -147,14 +147,17 @@ pub(crate) fn bar(
     if fit != Fit::Minimal {
         speed(&mut bar, theme, p, preset);
     }
-    bar.with_layout(Layout::right_to_left(Align::Center), |ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        right(ui, p);
+    // Loop, then `right`, flush with the far end and drawn left to right,
+    // so Tab meets them in the order they read.
+    let free = bar.available_rect_before_wrap();
+    let tail = widgets::Trailing::new(ui.ctx(), bar.make_persistent_id("transport-right"), free);
+    tail.show(&mut bar, 2.0, |ui| {
         let looping = p.looping();
         let keys = keys_of("loop", preset);
         if button(ui, theme, icons::REPEAT, "Loop", &keys, looping).clicked() {
             p.set_looping(!looping);
         }
+        right(ui, p);
     });
 
     let text = if fit == Fit::Minimal { now } else { full };

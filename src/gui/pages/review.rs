@@ -942,23 +942,20 @@ fn header(
             }
         },
         |ui, (state, dos)| {
-            for (view, glyph, label) in [
-                (View::List, icons::LIST, "List view"),
-                (View::Grid, icons::LAYOUT_GRID, "Grid view"),
-            ] {
-                if widgets::icon_toggle(ui, theme, glyph, label, "", state.opts.view == view)
-                    .clicked()
-                {
-                    state.opts.view = view;
-                }
+            if let Some(err) = &error {
+                icons::icon(
+                    ui,
+                    icons::TRIANGLE_ALERT,
+                    icons::SMALL,
+                    theme::rgb(theme.warning),
+                )
+                .hint(err);
             }
-            widgets::bar_divider(ui, theme);
             if fold_modes {
                 modes_menu(ui, theme, state, dos);
             } else {
                 let kind = state.mode.kind();
-                // Right to left: the last drawn is the leftmost.
-                for (k, glyph, id) in MODES.iter().rev() {
+                for (k, glyph, id) in MODES.iter() {
                     let label = keymap::command(id).map_or("", |c| c.label);
                     if widgets::icon_toggle(
                         ui,
@@ -974,14 +971,16 @@ fn header(
                     }
                 }
             }
-            if let Some(err) = &error {
-                icons::icon(
-                    ui,
-                    icons::TRIANGLE_ALERT,
-                    icons::SMALL,
-                    theme::rgb(theme.warning),
-                )
-                .hint(err);
+            widgets::bar_divider(ui, theme);
+            for (view, glyph, label) in [
+                (View::Grid, icons::LAYOUT_GRID, "Grid view"),
+                (View::List, icons::LIST, "List view"),
+            ] {
+                if widgets::icon_toggle(ui, theme, glyph, label, "", state.opts.view == view)
+                    .clicked()
+                {
+                    state.opts.view = view;
+                }
             }
         },
     );

@@ -334,13 +334,16 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
         .unwrap_or_default();
     let mut rescan = false;
     widgets::panel_header(ui, theme, "Projects", |ui| {
-        if state.scanning.is_some() {
-            ui.add_space(theme::SPACE_XS);
-            ui.add(widgets::spinner(icons::SMALL, theme::rgb(theme.text_muted)));
-            ui.add_space(theme::SPACE_XS);
-        } else if widgets::icon_btn(ui, theme, icons::REFRESH, "Rescan the projects", "").clicked()
+        if widgets::icon_btn(
+            ui,
+            theme,
+            icons::PLUS,
+            "New project: pick the folder your clips are in",
+            "",
+        )
+        .clicked()
         {
-            rescan = true;
+            picked = pick_footage(ctx, state);
         }
         if widgets::icon_btn(
             ui,
@@ -353,16 +356,14 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
         {
             ctx.actions.push(Action::PickProject);
         }
-        if widgets::icon_btn(
-            ui,
-            theme,
-            icons::PLUS,
-            "New project: pick the folder your clips are in",
-            "",
-        )
-        .clicked()
+        if state.scanning.is_some() {
+            ui.add_space(theme::SPACE_XS);
+            ui.add(widgets::spinner(icons::SMALL, theme::rgb(theme.text_muted)));
+            // 4 px short of the end, counting the 2 px item gap.
+            ui.add_space(theme::SPACE_XS - ui.spacing().item_spacing.x);
+        } else if widgets::icon_btn(ui, theme, icons::REFRESH, "Rescan the projects", "").clicked()
         {
-            picked = pick_footage(ctx, state);
+            rescan = true;
         }
     });
     if rescan {

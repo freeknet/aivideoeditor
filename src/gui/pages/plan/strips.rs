@@ -65,11 +65,8 @@ pub(super) fn viewing_banner(
                     .font(theme::font(theme::BODY_SIZE))
                     .color(theme::rgb(t.text)),
             );
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
-                if widgets::ghost_button(ui, t, "Back to current").clicked() {
-                    state.viewing = None;
-                }
+            ui.spacing_mut().item_spacing.x = theme::SPACE_XS;
+            widgets::trailing(ui, "viewing-actions", |ui| {
                 if widgets::button_with(
                     ui,
                     t,
@@ -87,6 +84,9 @@ pub(super) fn viewing_banner(
                         *p = plan;
                         true
                     });
+                }
+                if widgets::ghost_button(ui, t, "Back to current").clicked() {
+                    state.viewing = None;
                 }
             });
         },
@@ -108,76 +108,6 @@ pub(super) fn selection_bar(
     let muted = theme::rgb(t.text_muted);
     let actions_w = 300.0;
     let actions = Rect::from_min_max(pos2(inner.right() - actions_w, inner.top()), inner.max);
-    // Mention in chat and lift, for one shot or many.
-    row(ui, actions, |ui| {
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 2.0;
-            let lift = ui
-                .add_enabled_ui(s.editable && s.plan.shots.len() > s.sel.len(), |ui| {
-                    widgets::icon_btn(
-                        ui,
-                        t,
-                        icons::TRASH,
-                        "Lift (beats go to the shot before)",
-                        "Del",
-                    )
-                })
-                .inner;
-            let lift = widgets::why_disabled(
-                lift,
-                if s.editable {
-                    "A cut keeps at least one shot"
-                } else {
-                    super::comments::LOCKED
-                },
-            );
-            if lift.clicked() {
-                super::lift_selected(state, s, io);
-            }
-            let mention = |io: &mut Io<'_>, modifier: crate::refs::Modifier| {
-                for &k in &s.sel {
-                    io.actions.push(crate::gui::app::Action::AddRef(
-                        Reference::new(Target::Shot {
-                            plan: s.name.clone(),
-                            index: k + 1,
-                        })
-                        .with(modifier),
-                    ));
-                }
-            };
-            if widgets::icon_btn(ui, t, icons::MESSAGE_SQUARE, "Comment at this shot", "")
-                .clicked()
-                && let Some(&k) = s.sel.iter().next()
-            {
-                let at = s.timing.get(k).map_or(0.0, |&(a, _)| a);
-                super::comments::add_at(state, at);
-            }
-            // How the chat should take them: keep, avoid, replace, more like.
-            widgets::submenu(ui, "as\u{2026}", |ui| {
-                for modifier in crate::refs::Modifier::ALL {
-                    if widgets::menu_item(ui, t, None, modifier.label(), modifier.prefix(), false)
-                        .clicked()
-                    {
-                        mention(io, modifier);
-                        ui.close();
-                    }
-                }
-            })
-            .hint("Point the chat at them as keep, avoid, replace, more like this or feature (Shift+R)");
-            if widgets::button_with(
-                ui,
-                t,
-                widgets::ButtonKind::Outline,
-                Some(icons::AT_SIGN),
-                "Ask the chat",
-            )
-            .hint("Add the selected shots to the chat message, to ask about or change them (R)")
-            .clicked()
-            {
-                mention(io, crate::refs::Modifier::About);
-            }
-        });
-    });
     let Some(k) = s.single() else {
         let list: Vec<String> = s.sel.iter().map(|k| (k + 1).to_string()).collect();
         row(ui, inner, |ui| {
@@ -192,9 +122,11 @@ pub(super) fn selection_bar(
                     .color(muted),
             );
         });
+        selection_actions(state, s, io, ui, actions);
         return;
     };
     let Some(shot) = s.plan.shots.get(k) else {
+        selection_actions(state, s, io, ui, actions);
         return;
     };
     let dur = s.timing.get(k).map_or(0.0, |x| x.1);
@@ -299,6 +231,82 @@ pub(super) fn selection_bar(
         {
             super::open_alternatives(state, s, k);
         }
+    });
+    selection_actions(state, s, io, ui, actions);
+}
+
+/// The selection bar's actions, flush with the end of `rect`: ask the
+/// chat, how it should take them, comment, lift. Drawn after the rest of
+/// the bar and left to right, so Tab meets the bar as it reads.
+fn selection_actions(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, rect: Rect) {
+    let t = s.theme;
+    row(ui, rect, |ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        widgets::trailing(ui, "selection-actions", |ui| {
+            let mention = |io: &mut Io<'_>, modifier: crate::refs::Modifier| {
+                for &k in &s.sel {
+                    io.actions.push(crate::gui::app::Action::AddRef(
+                        Reference::new(Target::Shot {
+                            plan: s.name.clone(),
+                            index: k + 1,
+                        })
+                        .with(modifier),
+                    ));
+                }
+            };
+            if widgets::button_with(
+                ui,
+                t,
+                widgets::ButtonKind::Outline,
+                Some(icons::AT_SIGN),
+                "Ask the chat",
+            )
+            .hint("Add the selected shots to the chat message, to ask about or change them (R)")
+            .clicked()
+            {
+                mention(io, crate::refs::Modifier::About);
+            }
+            // How the chat should take them: keep, avoid, replace, more like.
+            widgets::submenu(ui, "as\u{2026}", |ui| {
+                for modifier in crate::refs::Modifier::ALL {
+                    if widgets::menu_item(ui, t, None, modifier.label(), modifier.prefix(), false)
+                        .clicked()
+                    {
+                        mention(io, modifier);
+                        ui.close();
+                    }
+                }
+            })
+            .hint("Point the chat at them as keep, avoid, replace, more like this or feature (Shift+R)");
+            if widgets::icon_btn(ui, t, icons::MESSAGE_SQUARE, "Comment at this shot", "").clicked()
+                && let Some(&k) = s.sel.iter().next()
+            {
+                let at = s.timing.get(k).map_or(0.0, |&(a, _)| a);
+                super::comments::add_at(state, at);
+            }
+            let lift = ui
+                .add_enabled_ui(s.editable && s.plan.shots.len() > s.sel.len(), |ui| {
+                    widgets::icon_btn(
+                        ui,
+                        t,
+                        icons::TRASH,
+                        "Lift (beats go to the shot before)",
+                        "Del",
+                    )
+                })
+                .inner;
+            let lift = widgets::why_disabled(
+                lift,
+                if s.editable {
+                    "A cut keeps at least one shot"
+                } else {
+                    super::comments::LOCKED
+                },
+            );
+            if lift.clicked() {
+                super::lift_selected(state, s, io);
+            }
+        });
     });
 }
 

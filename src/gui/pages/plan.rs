@@ -1349,53 +1349,12 @@ fn header(
     }
 }
 
-/// The header's right side, laid out right to left.
+/// The header's right side, left to right in the order it reads (and Tab
+/// meets it): what is drafting, the cut's numbers, aspect, versions, the
+/// save status, compare, storyboard, comments, undo, redo. The status line
+/// and the numbers drop out when the header is too narrow for them.
 fn header_right(ui: &mut egui::Ui, t: &Palette, info: &HeaderInfo) -> HeaderOut {
     let mut out = HeaderOut::default();
-    ui.add_enabled_ui(info.redo.is_some(), |ui| {
-        let label = format!("Redo {}", info.redo.as_deref().unwrap_or(""))
-            .trim_end()
-            .to_owned();
-        let redo = widgets::icon_btn(ui, t, icons::REDO, &label, "Ctrl+Shift+Z");
-        out.redo = widgets::why_disabled(redo, "Nothing to redo").clicked();
-    });
-    ui.add_enabled_ui(info.undo.is_some(), |ui| {
-        let label = format!("Undo {}", info.undo.as_deref().unwrap_or(""))
-            .trim_end()
-            .to_owned();
-        let undo = widgets::icon_btn(ui, t, icons::UNDO, &label, "Ctrl+Z");
-        out.undo = widgets::why_disabled(undo, "Nothing to undo").clicked();
-    });
-    widgets::bar_divider(ui, t);
-    let comments = widgets::icon_toggle(
-        ui,
-        t,
-        icons::MESSAGE_SQUARE,
-        &format!(
-            "Comments: review notes pinned to moments of the cut ({} adds one at the playhead)",
-            hint("marker-add", info.preset)
-        ),
-        "",
-        info.show_comments,
-    );
-    if info.comments_open > 0 {
-        count_badge(ui, t, comments.rect, info.comments_open);
-    }
-    out.comments = comments.clicked();
-    out.storyboard = widgets::icon_toggle(
-        ui,
-        t,
-        icons::LAYOUT_GRID,
-        "Storyboard: shot cards with their notes, by song section",
-        "",
-        info.storyboard,
-    )
-    .clicked();
-    if let Some(menu) = &info.compare {
-        out.compare = compare::menu(ui, t, menu, &hint("plan-compare", info.preset));
-    }
-    widgets::bar_divider(ui, t);
-
     let muted = theme::rgb(t.text_muted);
     let small = theme::font(theme::BODY_SIZE);
     let (status, color) = if info.dirty {
@@ -1405,18 +1364,87 @@ fn header_right(ui: &mut egui::Ui, t: &Palette, info: &HeaderInfo) -> HeaderOut 
     } else {
         (info.status.clone(), theme::rgb(t.text_faint))
     };
-    if ui.available_width() > 360.0 {
-        ui.add(
-            egui::Label::new(egui::RichText::new(status).font(small.clone()).color(color))
-                .truncate(),
-        );
-    }
-    // Versions.
     let label = match (info.viewing, info.versions.last()) {
         (Some(n), _) => format!("Viewing v{n}"),
         (None, Some(v)) => format!("v{}", v.n),
         (None, None) => "v–".to_owned(),
     };
+    // What fits is decided from the room the controls to the right of each
+    // optional label leave it, as wide as they are drawn: the status line
+    // needs 360 px beside the buttons, the numbers 220 px beside those and
+    // the status, versions and aspect.
+    let gap = ui.spacing().item_spacing.x;
+    let room = ui.max_rect().width();
+    let icon = theme::CONTROL_HEIGHT + gap;
+    let divider = theme::SPACE_SM + 1.0 + gap;
+    let compare_w = if info.compare.is_some() { icon } else { 0.0 };
+    let buttons = icon * 4.0 + compare_w + divider * 2.0;
+    let show_status = room - buttons > 360.0;
+    let status_w = if show_status {
+        let galley = ui
+            .painter()
+            .layout_no_wrap(status.clone(), small.clone(), color);
+        galley.size().x.min(room - buttons) + gap
+    } else {
+        0.0
+    };
+    let versions_w = text_menu_width(ui, true, &label) + gap;
+    let aspect_w = info
+        .aspect
+        .map_or(0.0, |a| text_menu_width(ui, false, aspect_key(a)) + gap);
+    let stats_room = room - buttons - status_w - versions_w - aspect_w;
+    let show_stats = stats_room > 220.0;
+
+    if let Some(drafting) = &info.drafting {
+        ui.add(widgets::spinner(icons::SMALL - 2.0, muted));
+        ui.label(
+            egui::RichText::new(drafting)
+                .font(small.clone())
+                .color(muted),
+        );
+    }
+    if let Some(stats) = &info.stats
+        && show_stats
+    {
+        // Cut short of the room it has; the response is not needed.
+        let _ = ui.allocate_ui(egui::vec2(stats_room, theme::CONTROL_HEIGHT), |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(stats)
+                        .font(theme::tabular(ui.ctx(), theme::BODY_SIZE))
+                        .color(muted),
+                )
+                .truncate(),
+            );
+        });
+    }
+    // Aspect.
+    if let Some(aspect) = info.aspect {
+        ui.add_enabled_ui(info.editable, |ui| {
+            let resp = text_menu_button(ui, t, None, aspect_key(aspect));
+            let resp = widgets::why_disabled(resp, comments::LOCKED);
+            let resp = widgets::tip(resp, t, "Output aspect; crops follow each shot's cx", "");
+            // The response is not needed: drawing it is the point.
+            let _ = widgets::menu(&resp)
+                .width(180.0)
+                .gap(theme::SPACE_XS)
+                .show(|ui| {
+                    for (a, glyph) in [
+                        (Aspect::Vertical, icons::SMARTPHONE),
+                        (Aspect::Feed, icons::PORTRAIT),
+                        (Aspect::Wide, icons::MONITOR),
+                    ] {
+                        if widgets::menu_item(ui, t, Some(glyph), aspect_key(a), "", a == aspect)
+                            .clicked()
+                        {
+                            out.aspect = Some(a);
+                            ui.close();
+                        }
+                    }
+                });
+        });
+    }
+    // Versions.
     ui.add_enabled_ui(!info.versions.is_empty(), |ui| {
         let resp = text_menu_button(ui, t, Some(icons::HISTORY), &label);
         let resp = widgets::why_disabled(resp, "No saved versions yet: the first save makes v1");
@@ -1455,49 +1483,74 @@ fn header_right(ui: &mut egui::Ui, t: &Palette, info: &HeaderInfo) -> HeaderOut 
                     });
             });
     });
-    // Aspect.
-    if let Some(aspect) = info.aspect {
-        ui.add_enabled_ui(info.editable, |ui| {
-            let resp = text_menu_button(ui, t, None, aspect_key(aspect));
-            let resp = widgets::why_disabled(resp, comments::LOCKED);
-            let resp = widgets::tip(resp, t, "Output aspect; crops follow each shot's cx", "");
-            // The response is not needed: drawing it is the point.
-            let _ = widgets::menu(&resp)
-                .width(180.0)
-                .gap(theme::SPACE_XS)
-                .show(|ui| {
-                    for (a, glyph) in [
-                        (Aspect::Vertical, icons::SMARTPHONE),
-                        (Aspect::Feed, icons::PORTRAIT),
-                        (Aspect::Wide, icons::MONITOR),
-                    ] {
-                        if widgets::menu_item(ui, t, Some(glyph), aspect_key(a), "", a == aspect)
-                            .clicked()
-                        {
-                            out.aspect = Some(a);
-                            ui.close();
-                        }
-                    }
-                });
+    if show_status {
+        // Cut short of the room it has; the response is not needed.
+        let _ = ui.allocate_ui(egui::vec2(room - buttons, theme::CONTROL_HEIGHT), |ui| {
+            ui.add(
+                egui::Label::new(egui::RichText::new(status).font(small).color(color)).truncate(),
+            );
         });
     }
-    if let Some(stats) = &info.stats
-        && ui.available_width() > 220.0
-    {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(stats)
-                    .font(theme::tabular(ui.ctx(), theme::BODY_SIZE))
-                    .color(muted),
-            )
-            .truncate(),
-        );
+
+    widgets::bar_divider(ui, t);
+    if let Some(menu) = &info.compare {
+        out.compare = compare::menu(ui, t, menu, &hint("plan-compare", info.preset));
     }
-    if let Some(drafting) = &info.drafting {
-        ui.label(egui::RichText::new(drafting).font(small).color(muted));
-        ui.add(widgets::spinner(icons::SMALL - 2.0, muted));
+    out.storyboard = widgets::icon_toggle(
+        ui,
+        t,
+        icons::LAYOUT_GRID,
+        "Storyboard: shot cards with their notes, by song section",
+        "",
+        info.storyboard,
+    )
+    .clicked();
+    let comments = widgets::icon_toggle(
+        ui,
+        t,
+        icons::MESSAGE_SQUARE,
+        &format!(
+            "Comments: review notes pinned to moments of the cut ({} adds one at the playhead)",
+            hint("marker-add", info.preset)
+        ),
+        "",
+        info.show_comments,
+    );
+    if info.comments_open > 0 {
+        count_badge(ui, t, comments.rect, info.comments_open);
     }
+    out.comments = comments.clicked();
+    widgets::bar_divider(ui, t);
+    ui.add_enabled_ui(info.undo.is_some(), |ui| {
+        let label = format!("Undo {}", info.undo.as_deref().unwrap_or(""))
+            .trim_end()
+            .to_owned();
+        let undo = widgets::icon_btn(ui, t, icons::UNDO, &label, "Ctrl+Z");
+        out.undo = widgets::why_disabled(undo, "Nothing to undo").clicked();
+    });
+    ui.add_enabled_ui(info.redo.is_some(), |ui| {
+        let label = format!("Redo {}", info.redo.as_deref().unwrap_or(""))
+            .trim_end()
+            .to_owned();
+        let redo = widgets::icon_btn(ui, t, icons::REDO, &label, "Ctrl+Shift+Z");
+        out.redo = widgets::why_disabled(redo, "Nothing to redo").clicked();
+    });
     out
+}
+
+/// How wide [`text_menu_button`] draws `text` (with an icon before it when
+/// `glyph`).
+fn text_menu_width(ui: &egui::Ui, glyph: bool, text: &str) -> f32 {
+    let font = theme::medium(ui.ctx(), theme::BODY_SIZE);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font, egui::Color32::PLACEHOLDER);
+    let icon_w = if glyph {
+        icons::SMALL + theme::SPACE_XS
+    } else {
+        0.0
+    };
+    theme::SPACE_SM + icon_w + galley.size().x + theme::SPACE_XS + icons::SMALL + theme::SPACE_XS
 }
 
 /// A quiet menu trigger in a header: 12 px Medium muted text (and an
@@ -1518,12 +1571,7 @@ fn text_menu_button(
         0.0
     };
     let size = egui::vec2(
-        theme::SPACE_SM
-            + icon_w
-            + galley.size().x
-            + theme::SPACE_XS
-            + icons::SMALL
-            + theme::SPACE_XS,
+        text_menu_width(ui, glyph.is_some(), text),
         theme::CONTROL_HEIGHT,
     );
     let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
