@@ -805,11 +805,16 @@ fn zoom_at(state: &mut State, left: f32, at: f32, factor: f32, min_pps: f32) {
 
 /// The zoom and hand tools: they act anywhere on the tracks.
 fn pointer_tools(state: &mut State, ui: &mut Ui, id: egui::Id, body: Rect, m: Map, min_pps: f32) {
+    // A pointer surface, not a Tab stop: the zoom buttons and Shift+Z do
+    // the same from the keyboard.
     let sense = match state.tool {
-        Tool::Zoom | Tool::Hand => Sense::click_and_drag(),
+        Tool::Zoom | Tool::Hand => Sense::CLICK | Sense::DRAG,
         Tool::Select | Tool::Slip => Sense::hover(),
     };
     let resp = ui.interact(body, id.with("body"), sense);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Unknown, true, "Tracks: the zoom or hand tool")
+    });
     match state.tool {
         Tool::Hand => {
             if resp.hovered() || resp.dragged() {
@@ -845,6 +850,90 @@ fn pointer_tools(state: &mut State, ui: &mut Ui, id: egui::Id, body: Rect, m: Ma
     }
 }
 
+/// The id V1's track answers to: the viewer leaves the arrow keys to it
+/// while it holds the keyboard focus.
+pub(crate) fn v1_id() -> egui::Id {
+    egui::Id::unique("plan_tracks").with("v1")
+}
+
+/// V1 for the keyboard and screen readers: named, its selection read out,
+/// and while it holds the focus the arrows choose the shot (Shift extends,
+/// Home and End jump to the ends) and the playhead follows; Shift+F10 or the
+/// Menu key opens the shot's menu as a right-click does.
+fn v1_keys(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, resp: &egui::Response) {
+    let n = s.plan.shots.len();
+    let said = match (s.sel.len(), s.sel.first()) {
+        (0, _) | (_, None) => format!("{n} shots, none selected"),
+        (1, Some(&k)) => {
+            let shot = s.plan.shots.get(k);
+            format!(
+                "shot {} of {n} selected: {}{}",
+                k + 1,
+                shot.map_or("", |shot| shot.clip.as_str()),
+                shot.filter(|shot| !shot.note.is_empty())
+                    .map_or_else(String::new, |shot| format!(", {}", shot.note))
+            )
+        }
+        (count, Some(_)) => format!("{count} of {n} shots selected"),
+    };
+    resp.widget_info(|| {
+        let mut info = egui::WidgetInfo::labeled(egui::Role::ListBox, true, "V1: the cut's shots");
+        info.current_text_value = Some(said.clone());
+        info
+    });
+    if !resp.has_focus() || n == 0 {
+        return;
+    }
+    ui.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            resp.id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    let (left, right, home, end, shift) = ui.input(|i| {
+        let plain = i.modifiers.is_none() || i.modifiers.shift_only();
+        (
+            plain && i.key_pressed(egui::Key::ArrowLeft),
+            plain && i.key_pressed(egui::Key::ArrowRight),
+            plain && i.key_pressed(egui::Key::Home),
+            plain && i.key_pressed(egui::Key::End),
+            i.modifiers.shift_only(),
+        )
+    });
+    if !(left || right || home || end) {
+        return;
+    }
+    // The end of the selection that moves: the one away from the anchor.
+    let current = match state.anchor {
+        Some(a) if s.sel.first() == Some(&a) => s.sel.last().copied(),
+        Some(a) if s.sel.contains(&a) => s.sel.first().copied(),
+        Some(_) | None => s.sel.last().copied(),
+    };
+    let k = if home {
+        0
+    } else if end {
+        n - 1
+    } else if left {
+        current.map_or(0, |c| c.saturating_sub(1))
+    } else {
+        current.map_or(0, |c| (c + 1).min(n - 1))
+    };
+    let sel = if shift {
+        let a = state.anchor.unwrap_or(k);
+        (a.min(k)..=a.max(k)).collect()
+    } else {
+        state.anchor = Some(k);
+        BTreeSet::from([k])
+    };
+    io.select(&s.name, &sel);
+    if let Some(&(t, _)) = s.timing.get(k) {
+        io.seek(s, t);
+    }
+}
+
 /// V1: the shots and the end card, and the pointer edits on them.
 fn video(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &Layout, m: Map) {
     let t = s.theme;
@@ -854,13 +943,14 @@ fn video(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &L
     let editing_tool = matches!(state.tool, Tool::Select | Tool::Slip);
     let v1_resp = ui.interact(
         v1,
-        id.with("v1"),
+        v1_id(),
         if editing_tool {
             Sense::click_and_drag()
         } else {
             Sense::hover()
         },
     );
+    v1_keys(state, s, io, ui, &v1_resp);
     let tool = state.tool;
     let hit_at = |p: Pos2| -> Hit {
         if !v1.contains(p) {
@@ -1461,11 +1551,16 @@ fn audio(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &L
     let t = s.theme;
     let a1 = lay.a1;
     let id = egui::Id::unique("plan_tracks");
+    // A pointer surface, not a Tab stop: it seeks, which the viewer's keys
+    // do from the keyboard.
     let sense = match state.tool {
-        Tool::Select | Tool::Slip => Sense::click_and_drag(),
+        Tool::Select | Tool::Slip => Sense::CLICK | Sense::DRAG,
         Tool::Zoom | Tool::Hand => Sense::hover(),
     };
     let a1_resp = ui.interact(a1, id.with("a1"), sense);
+    a1_resp.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Unknown, true, "A1: the music; click to seek")
+    });
     if (a1_resp.clicked() || a1_resp.dragged())
         && let Some(p) = a1_resp.interact_pointer_pos()
     {
@@ -1578,7 +1673,16 @@ fn ruler(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &L
     let t = s.theme;
     let ruler = lay.ruler;
     let id = egui::Id::unique("plan_tracks");
-    let resp = ui.interact(ruler, id.with("ruler"), Sense::click_and_drag());
+    // A pointer surface, not a Tab stop: seeking and the markers have keys
+    // (the viewer's, M, Shift+M / Alt+M).
+    let resp = ui.interact(ruler, id.with("ruler"), Sense::CLICK | Sense::DRAG);
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Unknown,
+            true,
+            "Ruler and markers: click or drag to seek",
+        )
+    });
     let marker_y = ruler.top() + TICKS_H;
     let show_resolved = state.show_resolved;
     let pin_at = |p: Pos2| -> Option<usize> {
@@ -1939,12 +2043,12 @@ fn scroll_strip(
         let body = ui.interact(
             thumb.shrink2(vec2(THUMB_H, 0.0)),
             id.with("thumb"),
-            Sense::drag(),
+            Sense::DRAG,
         );
         let lead = ui.interact(
             Rect::from_min_size(thumb.min, vec2(THUMB_H, THUMB_H)).expand(2.0),
             id.with("thumb-lead"),
-            Sense::drag(),
+            Sense::DRAG,
         );
         let tail = ui.interact(
             Rect::from_min_size(
@@ -1953,13 +2057,24 @@ fn scroll_strip(
             )
             .expand(2.0),
             id.with("thumb-tail"),
-            Sense::drag(),
+            Sense::DRAG,
         );
         let track_resp = ui.interact(
             track.expand2(vec2(0.0, 4.0)),
             id.with("track"),
-            Sense::click(),
+            Sense::CLICK,
         );
+        // The overview is for the pointer; the zoom buttons beside it, and
+        // Shift+Z, are its keyboard side. Named for a screen reader all the
+        // same.
+        for (resp, name) in [
+            (&body, "Visible part of the timeline: drag to scroll"),
+            (&lead, "Start of the visible part: drag to zoom"),
+            (&tail, "End of the visible part: drag to zoom"),
+            (&track_resp, "Timeline overview: click to scroll there"),
+        ] {
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, name));
+        }
         let hot = body.hovered() || body.dragged() || lead.hovered() || tail.hovered();
         painter.rect_filled(
             thumb,

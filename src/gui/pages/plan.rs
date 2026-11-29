@@ -52,6 +52,8 @@ mod tabs;
 mod timeline;
 mod waveform;
 
+pub(crate) use timeline::v1_id;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
@@ -2505,11 +2507,11 @@ mod tests {
         let (_dir, work) = jumpy_night()?;
         let mut h = harness(work);
         h.run_steps(4);
-        // The bar's line is plain text naming the cut; the list's copy is a
-        // menu item.
+        // The bar's line is a button naming the cut (a click selects it);
+        // the list's copy is a menu item.
         let bar_line = |h: &egui_kittest::Harness<'static, Option<crate::gui::app::App>>| {
             h.query_all_by(|n| {
-                n.role() == egui::accesskit::Role::Label
+                n.role() == egui::accesskit::Role::Button
                     && [n.label(), n.value()]
                         .into_iter()
                         .flatten()

@@ -809,7 +809,12 @@ impl Player {
         background: egui::Color32,
     ) -> Shown {
         self.tick(ui.ctx());
-        let (stage, response) = ui.allocate_exact_size(size, egui::Sense::click());
+        // A pointer surface, not a Tab stop: the transport's Play button and
+        // Space do the same from the keyboard.
+        let (stage, response) = ui.allocate_exact_size(size, egui::Sense::CLICK);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::Role::Video, true, "Picture: click to play or pause")
+        });
         let aspect = framing.aspect.max(0.1);
         let mut frame = fit(stage.shrink(2.0), aspect);
         let here = self.here();
@@ -1001,7 +1006,15 @@ impl Player {
     /// Alt+X clear marks, `/` play the marked range, Ctrl+L loop). Call only
     /// when the page may read keys (`PageCtx::keys_free`).
     pub(crate) fn handle_keys(&mut self, ui: &egui::Ui, preset: Preset) {
-        let keys = ui.input(|i| Keys::read(i, preset));
+        let mut keys = ui.input(|i| Keys::read(i, preset));
+        // The timeline's V1 track, while it holds the keyboard focus, uses
+        // the arrows to choose a shot: they do not also step frames.
+        if ui.memory(|m| m.has_focus(crate::gui::pages::plan::v1_id())) {
+            keys.left = false;
+            keys.right = false;
+            keys.second_back = false;
+            keys.second_forward = false;
+        }
         self.apply_keys(&keys);
     }
 

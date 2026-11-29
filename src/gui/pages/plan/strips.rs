@@ -769,6 +769,10 @@ pub(super) fn check_bar(
             } else {
                 "Select that shot"
             };
+            // It acts, so it is a button to a screen reader, named by what
+            // it says.
+            let said = format!("{} · {}", first.place(), first.message);
+            resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &said));
             if widgets::tip(resp, t, &format!("{what} ({})", first.id), "").clicked() {
                 act = Some(super::findings::Act::Select(first.clone()));
             }
