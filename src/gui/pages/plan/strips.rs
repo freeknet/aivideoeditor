@@ -153,7 +153,7 @@ pub(super) fn selection_bar(
                 super::comments::add_at(state, at);
             }
             // How the chat should take them: keep, avoid, replace, more like.
-            widgets::submenu(ui, "as{2026}", |ui| {
+            widgets::submenu(ui, "as\u{2026}", |ui| {
                 for modifier in crate::refs::Modifier::ALL {
                     if widgets::menu_item(ui, t, None, modifier.label(), modifier.prefix(), false)
                         .clicked()
@@ -396,8 +396,54 @@ fn framing(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, rect:
             {
                 state.commit_drag(before, format!("reframe shot {}", shot + 1));
             }
+            reframe_keys(state, ui, &resp, k, shot.cx);
         }
     }
+    if crop < 1.0 {
+        resp.widget_info(|| {
+            egui::WidgetInfo::slider(
+                s.editable,
+                f64::from(shot.cx),
+                format!("Framing of shot {}", k + 1),
+            )
+        });
+    }
+}
+
+/// The framing strip from the keyboard: while it has the focus, Left and
+/// Right move the crop a step (Shift: a bigger one), each an undoable edit.
+fn reframe_keys(state: &mut State, ui: &Ui, resp: &egui::Response, k: usize, cx: f32) {
+    if !resp.has_focus() {
+        return;
+    }
+    ui.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            resp.id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    let (left, right, big) = ui.input(|i| {
+        let ok = i.modifiers.is_none() || i.modifiers.shift_only();
+        (
+            ok && i.key_pressed(egui::Key::ArrowLeft),
+            ok && i.key_pressed(egui::Key::ArrowRight),
+            i.modifiers.shift_only(),
+        )
+    });
+    let step = if big { 0.1 } else { 0.02 };
+    let to = if left {
+        cx - step
+    } else if right {
+        cx + step
+    } else {
+        return;
+    };
+    state.apply(format!("reframe shot {}", k + 1), |plan| {
+        edit::reframe(plan, k, to.clamp(0.0, 1.0))
+    });
 }
 
 /// The alternatives strip for the open slot.
