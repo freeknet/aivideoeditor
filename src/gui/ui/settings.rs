@@ -348,7 +348,7 @@ fn behaviour(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
         widgets::muted(
             ui,
             &app.theme,
-            "Each runs its own ffmpeg: more is faster on a strong machine.",
+            "clips at once: each runs its own ffmpeg, so more is faster on a strong machine",
         );
     });
     ui.add_space(super::theme::SPACE_MD);
