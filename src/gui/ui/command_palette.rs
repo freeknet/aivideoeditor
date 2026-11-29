@@ -169,6 +169,10 @@ pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
                     if let Some((_, command)) = clicked.and_then(|i| shown.get(i)) {
                         chosen = Some(command.action.clone());
                     }
+                    if let Some(more) = more_line(matches.len(), shown.len()) {
+                        ui.add_space(SPACE_SM);
+                        widgets::muted(ui, &theme, &more);
+                    }
                 });
         });
     if enter {
@@ -184,6 +188,14 @@ pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
     } else if response.should_close() {
         state.open = false;
     }
+}
+
+/// What the palette says under its rows when `total` commands match but
+/// only `shown` fit: how many more there are and how to reach them, so a
+/// short list is not mistaken for every match. `None` when all are shown.
+fn more_line(total: usize, shown: usize) -> Option<String> {
+    let hidden = total.saturating_sub(shown);
+    (hidden > 0).then(|| format!("{hidden} more: keep typing to narrow them down, or press Down"))
 }
 
 /// The matches on screen as a Material 3 list: each its title, its hint
@@ -216,6 +228,21 @@ fn rows(ui: &mut Ui, shown: &[(usize, &Command<Action>)], selected: usize) -> Op
 mod tests {
     use super::*;
     use crate::gui::app::Page;
+
+    #[test]
+    fn the_palette_says_how_many_matches_are_out_of_sight() -> anyhow::Result<()> {
+        assert_eq!(more_line(8, 8), None, "every match shown: nothing to say");
+        assert_eq!(more_line(3, 3), None, "a short list is the whole list");
+        let Some(line) = more_line(20, VISIBLE) else {
+            anyhow::bail!("20 matches in 8 rows must say so");
+        };
+        assert!(
+            line.starts_with("12 more"),
+            "counts the hidden ones: {line}"
+        );
+        assert!(line.contains("keep typing"), "says how to narrow: {line}");
+        Ok(())
+    }
 
     #[test]
     fn every_page_is_reachable_from_the_palette() {
