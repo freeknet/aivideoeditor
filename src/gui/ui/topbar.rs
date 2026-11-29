@@ -77,15 +77,41 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>) {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = SPACE_SM;
                 left(app, ui, &theme, actions);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
-                    right(app, ui, &theme, actions);
-                    let gap = ui.available_rect_before_wrap();
-                    search(app, ui, &theme, bar, gap);
-                });
+                // The right-hand group is laid out left to right in a slot
+                // as wide as it was last frame, so the keyboard meets the
+                // controls in the order they are read: home, search, the
+                // panel toggles, view, settings, export.
+                let width_id = egui::Id::unique("topbar-right-width");
+                let width = ui
+                    .ctx()
+                    .data(|d| d.get_temp::<f32>(width_id))
+                    .unwrap_or(RIGHT_WIDTH);
+                let row = ui.available_rect_before_wrap();
+                let slot = Rect::from_min_max(
+                    egui::pos2((row.right() - width).max(row.left()), row.top()),
+                    row.max,
+                );
+                let gap = Rect::from_min_max(row.min, egui::pos2(slot.left(), row.bottom()));
+                search(app, ui, &theme, bar, gap);
+                let mut group = ui.new_child(
+                    egui::UiBuilder::new()
+                        .max_rect(slot)
+                        .layout(Layout::left_to_right(Align::Center)),
+                );
+                group.spacing_mut().item_spacing.x = 0.0;
+                right(app, &mut group, &theme, actions);
+                let used = group.min_rect().width();
+                if (used - width).abs() > 0.5 {
+                    ui.ctx().data_mut(|d| d.insert_temp(width_id, used));
+                    ui.ctx().request_repaint();
+                }
             });
         });
 }
+
+/// The right-hand group's width before it has been measured: six 36 px
+/// buttons, the divider and the gap before Export.
+const RIGHT_WIDTH: f32 = theme::BAR_CONTROL * 6.0 + SPACE_SM + 1.0 + SPACE_SM;
 
 /// The keys bound to `command` under the preset in force, or nothing.
 fn keys(command: &str, app: &App) -> String {
@@ -138,41 +164,14 @@ fn left(app: &App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
     );
 }
 
-/// Right to left: export, preferences, the view menu, the panel toggles.
+/// Left to right: the panel toggles, the view menu, preferences, export.
 fn right(app: &mut App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
-    let export = widgets::filled_icon_button(
-        ui,
-        theme,
-        widgets::ButtonKind::Secondary,
-        icons::SHARE,
-        "Export: renders and hand-off",
-        &keys("export", app),
-        theme::BAR_CONTROL,
-    );
-    if export.clicked() {
-        actions.push(Action::ToggleExport);
-    }
-    ui.add_space(SPACE_SM);
-    if bar_button(
-        ui,
-        theme,
-        icons::SETTINGS_2,
-        "Settings",
-        &keys("settings", app),
-        false,
-    )
-    .clicked()
-    {
-        actions.push(Action::OpenSettings);
-    }
-    view_menu(app, ui, theme, actions);
-    widgets::bar_divider(ui, theme);
     let workspace = !app.home && app.project.is_some();
     for region in [
-        Region::Inspector,
-        Region::Timeline,
-        Region::Browser,
         Region::Chat,
+        Region::Browser,
+        Region::Timeline,
+        Region::Inspector,
     ] {
         let open = workspace && app.layout.is_open(region);
         let verb = if open { "Hide" } else { "Show" };
@@ -199,6 +198,33 @@ fn right(app: &mut App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>)
                 Action::FocusRegion(region)
             });
         }
+    }
+    widgets::bar_divider(ui, theme);
+    view_menu(app, ui, theme, actions);
+    if bar_button(
+        ui,
+        theme,
+        icons::SETTINGS_2,
+        "Settings",
+        &keys("settings", app),
+        false,
+    )
+    .clicked()
+    {
+        actions.push(Action::OpenSettings);
+    }
+    ui.add_space(SPACE_SM);
+    let export = widgets::filled_icon_button(
+        ui,
+        theme,
+        widgets::ButtonKind::Secondary,
+        icons::SHARE,
+        "Export: renders and hand-off",
+        &keys("export", app),
+        theme::BAR_CONTROL,
+    );
+    if export.clicked() {
+        actions.push(Action::ToggleExport);
     }
 }
 
