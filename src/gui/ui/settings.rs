@@ -22,6 +22,9 @@ use egui::Ui;
 /// The settings card's width.
 const WIDTH: f32 = 560.0;
 
+// Path rows label their column as wide as Home's form rows do.
+use crate::gui::pages::night::parts::LABEL_WIDTH;
+
 /// Draws the settings card while it is open (and while it fades out).
 pub fn draw(app: &App, ctx: &egui::Context, actions: &mut Vec<Action>) {
     let theme = app.theme.clone();
@@ -80,10 +83,10 @@ fn captions(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
     for (i, (label, value, folder)) in rows.into_iter().enumerate() {
         ui.horizontal(|ui| {
             ui.allocate_ui_with_layout(
-                egui::vec2(120.0, super::theme::CONTROL_HEIGHT),
+                egui::vec2(LABEL_WIDTH, super::theme::CONTROL_HEIGHT),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
-                    ui.set_min_width(120.0);
+                    ui.set_min_width(LABEL_WIDTH);
                     ui.label(label);
                 },
             );
@@ -143,10 +146,10 @@ fn tools(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
     let status = crate::media::ffmpeg_status();
     ui.horizontal(|ui| {
         ui.allocate_ui_with_layout(
-            egui::vec2(120.0, super::theme::CONTROL_HEIGHT),
+            egui::vec2(LABEL_WIDTH, super::theme::CONTROL_HEIGHT),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
-                ui.set_min_width(120.0);
+                ui.set_min_width(LABEL_WIDTH);
                 ui.label("ffmpeg");
             },
         );
