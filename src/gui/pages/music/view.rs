@@ -534,10 +534,17 @@ fn menu(
     ui.separator();
     let is_drop = map.drops.iter().position(|d| d.bar == bar);
     let label = match is_drop {
-        Some(_) => format!("Unmark drop at bar {bar}   D"),
-        None => format!("Mark drop at bar {bar}   D"),
+        Some(_) => format!("Unmark drop at bar {bar}"),
+        None => format!("Mark drop at bar {bar}"),
     };
-    if ui.button(label).clicked() {
+    // The key the preset gives the command, so a remapped key shows here.
+    let keys = crate::gui::ui::keymap::command("music-drop")
+        .map(|c| c.hint(ctx.keymap))
+        .unwrap_or_default();
+    if ui
+        .add(egui::Button::new(label).shortcut_text(keys))
+        .clicked()
+    {
         edits.push(Edit::ToggleDrop(bar));
         ui.close();
     }

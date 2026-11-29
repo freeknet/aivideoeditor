@@ -6,7 +6,7 @@
 //               digit cells, and a slot on the right for settings.
 //
 // Dependencies: egui; super (Player), super::clock,
-//               crate::gui::ui::{icons, theme, widgets}, crate::theme
+//               crate::gui::ui::{icons, keymap, theme, widgets}, crate::theme
 // ============================================================================
 
 //! The transport bar.
@@ -30,6 +30,7 @@ use crate::gui::ui::hint::Hint as _;
 use egui::{Align, Color32, CornerRadius, Layout, Rect, Sense, Ui, Vec2, pos2, vec2};
 
 use super::{Player, clock};
+use crate::gui::ui::keymap::{self, Preset};
 use crate::gui::ui::{icons, theme, widgets};
 use crate::theme::Palette;
 
@@ -68,11 +69,13 @@ pub(crate) fn reserved(ui: &Ui) -> f32 {
 
 /// Draws the bar at the bottom of what is left of `ui`: the scrub bar on
 /// its top edge, transport on the left, the timecode centred, and `right`
-/// laid out right to left at the far end (after the loop toggle).
+/// laid out right to left at the far end (after the loop toggle). The
+/// tooltips quote the keys of `preset`.
 pub(crate) fn bar(
     p: &mut Player,
     ui: &mut Ui,
     theme: &Palette,
+    preset: Preset,
     right: impl FnOnce(&mut Ui, &mut Player),
 ) {
     let fps = p.fps();
@@ -124,7 +127,7 @@ pub(crate) fn bar(
     } else {
         (icons::PLAY, "Play")
     };
-    if play_button(&mut bar, theme, glyph, label).clicked() {
+    if play_button(&mut bar, theme, glyph, label, &keys_of("play", preset)).clicked() {
         p.set_rate(1.0);
         p.toggle();
     }
@@ -142,13 +145,14 @@ pub(crate) fn bar(
         p.seek(skip_target(p.position(), &starts, duration, 1.0));
     }
     if fit != Fit::Minimal {
-        speed(&mut bar, theme, p);
+        speed(&mut bar, theme, p, preset);
     }
     bar.with_layout(Layout::right_to_left(Align::Center), |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         right(ui, p);
         let looping = p.looping();
-        if button(ui, theme, icons::REPEAT, "Loop", "Ctrl+L", looping).clicked() {
+        let keys = keys_of("loop", preset);
+        if button(ui, theme, icons::REPEAT, "Loop", &keys, looping).clicked() {
             p.set_looping(!looping);
         }
     });
@@ -211,10 +215,19 @@ pub(crate) fn button(
 
 /// The play/pause button: a transport button whose icon is always the
 /// foreground colour.
-fn play_button(ui: &mut Ui, theme: &Palette, glyph: char, label: &str) -> egui::Response {
-    face(
-        ui, theme, glyph, label, "Space", false, theme.text, theme.text,
-    )
+fn play_button(
+    ui: &mut Ui,
+    theme: &Palette,
+    glyph: char,
+    label: &str,
+    keys: &str,
+) -> egui::Response {
+    face(ui, theme, glyph, label, keys, false, theme.text, theme.text)
+}
+
+/// The keys of the command `id` under `preset`, as a tooltip quotes them.
+fn keys_of(id: &str, preset: Preset) -> String {
+    keymap::command(id).map_or_else(String::new, |c| c.hint(preset))
 }
 
 /// Paints a transport button with the icon going from `rest` to `hot`.
@@ -263,7 +276,7 @@ fn face(
 
 /// The shuttle speed: `1x` in 12 px muted text, opening the speeds; J/K/L
 /// change it from the keyboard.
-fn speed(ui: &mut Ui, theme: &Palette, p: &mut Player) {
+fn speed(ui: &mut Ui, theme: &Palette, p: &mut Player, preset: Preset) {
     let text = speed_label(p.rate(), p.playing());
     let font = theme::font(theme::BODY_SIZE);
     let galley = ui
@@ -293,7 +306,10 @@ fn speed(ui: &mut Ui, theme: &Palette, p: &mut Player) {
         galley,
         widgets::blend(rest, theme.text, lift),
     );
-    let response = widgets::tip(response, theme, "Speed", "J / K / L");
+    let shuttle = ["shuttle-back", "shuttle-stop", "shuttle-forward"]
+        .map(|id| keys_of(id, preset))
+        .join(" / ");
+    let response = widgets::tip(response, theme, "Speed", &shuttle);
     // The response is not needed: drawing it is the point.
     let _ = widgets::menu(&response)
         .width(120.0)

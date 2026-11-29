@@ -466,7 +466,7 @@ fn clips(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) {
             16.0 / 9.0,
             background,
         );
-        ctx.player.transport(ui);
+        ctx.player.transport(ui, ctx.keymap);
         if ctx.keys_free(ui) {
             ctx.player.handle_keys(ui, ctx.keymap);
         }

@@ -238,7 +238,7 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
     let palette = ctx.theme;
     let preset = ctx.keymap;
     let mut changed = false;
-    transport::bar(ctx.player, ui, palette, |ui, player| {
+    transport::bar(ctx.player, ui, palette, preset, |ui, player| {
         changed = settings(ui, palette, state, player, preset);
     });
     if changed {

@@ -1554,13 +1554,14 @@ fn keys(ui: &egui::Ui, state: &State, dos: &mut Vec<Do>) {
     // The modes' own keys first: Survey's X drops a tile rather than rejects.
     let arrows_taken = mode_keys(ui, state, dos);
     let plain = |key: Key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
-    if plain(Key::P) {
+    // The marks follow the keyboard preset, so they can be remapped.
+    if take(ui, "pick", state.preset) {
         dos.push(Do::Verdict(Some(Verdict::Pick), true));
     }
-    if plain(Key::X) {
+    if take(ui, "reject", state.preset) {
         dos.push(Do::Verdict(Some(Verdict::Reject), true));
     }
-    if plain(Key::U) {
+    if take(ui, "unmark", state.preset) {
         dos.push(Do::Verdict(None, true));
     }
     for (key, stars) in [
@@ -1651,17 +1652,23 @@ fn interact(paint: &Paint<'_>, item: usize, response: &egui::Response, dos: &mut
             ui,
             dos,
             "Pick",
-            "P",
+            &keys_of("pick", paint.preset),
             Do::Verdict(Some(Verdict::Pick), false),
         );
         item_btn(
             ui,
             dos,
             "Reject",
-            "X",
+            &keys_of("reject", paint.preset),
             Do::Verdict(Some(Verdict::Reject), false),
         );
-        item_btn(ui, dos, "Clear mark", "U", Do::Verdict(None, false));
+        item_btn(
+            ui,
+            dos,
+            "Clear mark",
+            &keys_of("unmark", paint.preset),
+            Do::Verdict(None, false),
+        );
         widgets::submenu(ui, "Rating", |ui| {
             for r in (0..=5u8).rev() {
                 let label = match r {

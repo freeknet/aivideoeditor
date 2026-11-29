@@ -1055,9 +1055,9 @@ impl Player {
     /// Draws the transport row with a volume menu on its right, in the
     /// signature palette. Pages with a palette at hand call
     /// [`transport::bar`] and put their own settings on the right.
-    pub(crate) fn transport(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn transport(&mut self, ui: &mut egui::Ui, preset: Preset) {
         let palette = crate::theme::signature();
-        transport::bar(self, ui, &palette, |ui, player| {
+        transport::bar(self, ui, &palette, preset, |ui, player| {
             transport::volume_menu(ui, &palette, player);
         });
     }
