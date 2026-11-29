@@ -1550,15 +1550,16 @@ fn output_row(
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 2.0;
-                if widgets::icon_btn(ui, theme, icons::COPY, "Copy path", "").clicked() {
+                if widgets::icon_btn(ui, theme, icons::COPY, "Copy the path", "").clicked() {
                     ui.ctx().copy_text(parts::shown_path(path));
                 }
                 if let Some(dir) = path.parent()
-                    && widgets::icon_btn(ui, theme, icons::FOLDER_OPEN, "Open folder", "").clicked()
+                    && widgets::icon_btn(ui, theme, icons::FOLDER_OPEN, "Open the folder", "")
+                        .clicked()
                 {
                     files::open_folder(dir);
                 }
-                if widgets::icon_btn(ui, theme, icons::EXTERNAL_LINK, "Reveal in Explorer", "")
+                if widgets::icon_btn(ui, theme, icons::EXTERNAL_LINK, "Show in Explorer", "")
                     .clicked()
                 {
                     files::reveal(path);
