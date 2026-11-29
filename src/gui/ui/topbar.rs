@@ -12,7 +12,7 @@
 //!
 //! ```text
 //! ┌──────────────────────────────────────────── 52 px, #141414, hairline under ┐
-//! │[⌂] night name        [⌕ Search shots, captions, moments  Ctrl F]  ▢▢▢▢ [▣][⚙] [⇪]│
+//! │[⌂] night name        [⌕ Search shots, captions, moments  Ctrl F] [▢▢▢▢] ▣ ⚙ [⇪]│
 //! └─────────────────────────────────────────────────────────────────────────────┘
 //!  36 px ghost buttons, 8 px corners    36 tall, ≥ 400 wide, ink 5 %   36 secondary
 //! ```
@@ -24,7 +24,8 @@
 //! length), 36 px icon buttons with an ink-10 % hover, the view-mode menu
 //! behind `PanelsLeftBottom`, preferences behind `Settings2`, and Export as a
 //! filled secondary square. The four panel toggles are ave's own (Selects
-//! folds panels from their headers); they use the same buttons.
+//! folds panels from their headers): one [`widgets::toggle_group`], so four
+//! open panels read as one control rather than four touching squares.
 //!
 //! The search view lists recent searches and the facets the shot-log
 //! search understands (see `crate::search`), so the query language is
@@ -164,43 +165,12 @@ fn left(app: &App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
     );
 }
 
-/// Left to right: the panel toggles, the view menu, preferences, export.
+/// Left to right: the panel toggles, the view menu, settings, export.
 fn right(app: &mut App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
-    let workspace = !app.home && app.project.is_some();
-    for region in [
-        Region::Chat,
-        Region::Browser,
-        Region::Timeline,
-        Region::Inspector,
-    ] {
-        let open = workspace && app.layout.is_open(region);
-        let verb = if open { "Hide" } else { "Show" };
-        let glyph = match region {
-            Region::Chat => icons::MESSAGE_SQUARE,
-            Region::Browser => icons::PANEL_LEFT,
-            Region::Inspector => icons::PANEL_RIGHT,
-            Region::Timeline => icons::PANEL_BOTTOM,
-        };
-        let label = format!("{verb} the {}", region.label().to_lowercase());
-        if bar_button(
-            ui,
-            theme,
-            glyph,
-            &label,
-            &keys(region.toggle_command(), app),
-            open,
-        )
-        .clicked()
-        {
-            actions.push(if workspace {
-                Action::TogglePanel(region)
-            } else {
-                Action::FocusRegion(region)
-            });
-        }
-    }
-    widgets::bar_divider(ui, theme);
+    panel_toggles(app, ui, theme, actions);
+    ui.add_space(SPACE_SM);
     view_menu(app, ui, theme, actions);
+    ui.add_space(2.0);
     if bar_button(
         ui,
         theme,
@@ -225,6 +195,55 @@ fn right(app: &mut App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>)
     );
     if export.clicked() {
         actions.push(Action::ToggleExport);
+    }
+}
+
+/// The four panel switches as one group, in the order the panels sit:
+/// chat and browser on the left, the timeline along the foot, the
+/// inspector on the right. Each shows what is on screen, not what was
+/// asked for: a panel folded to fit a small window shows as off, and
+/// pressing it brings it back.
+fn panel_toggles(app: &App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
+    let workspace = !app.home && app.project.is_some();
+    let regions = [
+        Region::Chat,
+        Region::Browser,
+        Region::Timeline,
+        Region::Inspector,
+    ];
+    let labels: Vec<String> = regions
+        .iter()
+        .map(|region| {
+            let verb = if workspace && app.shown.get(*region) {
+                "Hide"
+            } else {
+                "Show"
+            };
+            format!("{verb} the {}", region.label().to_lowercase())
+        })
+        .collect();
+    let items: Vec<widgets::GroupToggle<'_>> = regions
+        .iter()
+        .zip(&labels)
+        .map(|(region, label)| widgets::GroupToggle {
+            glyph: match region {
+                Region::Chat => icons::MESSAGE_SQUARE,
+                Region::Browser => icons::PANEL_LEFT,
+                Region::Inspector => icons::PANEL_RIGHT,
+                Region::Timeline => icons::PANEL_BOTTOM,
+            },
+            label,
+            keys: keys(region.toggle_command(), app),
+            on: workspace && app.shown.get(*region),
+        })
+        .collect();
+    let clicked = widgets::toggle_group(ui, theme, &items, theme::BAR_CONTROL);
+    if let Some(region) = clicked.and_then(|index| regions.get(index).copied()) {
+        actions.push(if workspace {
+            Action::TogglePanel(region)
+        } else {
+            Action::FocusRegion(region)
+        });
     }
 }
 

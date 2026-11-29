@@ -97,7 +97,22 @@ pub struct Config {
     /// Captions: the model's projector .gguf file (`AVE_VLM_MMPROJ` wins).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caption_mmproj: Option<String>,
+    /// The interface size as a zoom factor (`1.0` is 100 %); absent means
+    /// Auto, which follows the display. Kept to [`UI_SCALE_RANGE`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ui_scale: Option<f32>,
+    /// How the workspace's panels are drawn, by stable name (`separated`,
+    /// `flush`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub panel_style: Option<String>,
+    /// Whether side panels fold on their own when the window is too small
+    /// for all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_fold: Option<bool>,
 }
+
+/// The interface sizes a config may hold; anything outside is dropped.
+pub const UI_SCALE_RANGE: std::ops::RangeInclusive<f32> = 0.5..=3.0;
 
 /// The workspace's splits, each a fraction of the region it divides.
 ///
@@ -173,6 +188,9 @@ pub fn parse(text: &str) -> Config {
         caption_model: field(&table, "caption_model"),
         caption_mmproj: field(&table, "caption_mmproj"),
         recent_searches: field(&table, "recent_searches"),
+        ui_scale: field::<f32>(&table, "ui_scale").filter(|s| UI_SCALE_RANGE.contains(s)),
+        panel_style: field(&table, "panel_style"),
+        auto_fold: field(&table, "auto_fold"),
     }
 }
 
@@ -258,6 +276,9 @@ mod tests {
             caption_model: Some("C:/models/vl.gguf".to_string()),
             caption_mmproj: Some("C:/models/mmproj.gguf".to_string()),
             recent_searches: Some(vec!["fire>0.3".to_string()]),
+            ui_scale: Some(1.25),
+            panel_style: Some("flush".to_string()),
+            auto_fold: Some(false),
         };
         let text = toml::to_string_pretty(&original)?;
         assert_eq!(parse(&text), original, "what was written must read back");
@@ -278,6 +299,18 @@ mod tests {
         );
         assert_eq!(config.panel_sizes, None, "a share above 1 is not a layout");
         assert_eq!(config.theme.as_deref(), Some("nebula"), "the rest survives");
+    }
+
+    #[test]
+    fn an_interface_size_out_of_range_is_dropped() {
+        for (text, want) in [
+            ("ui_scale = 1.1", Some(1.1)),
+            ("ui_scale = 0.1", None),
+            ("ui_scale = 40.0", None),
+            ("ui_scale = nan", None),
+        ] {
+            assert_eq!(parse(text).ui_scale, want, "{text}");
+        }
     }
 
     #[test]

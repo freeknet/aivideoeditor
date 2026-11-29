@@ -123,6 +123,7 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
     }
 
     if app.home || app.project.is_none() {
+        app.shown = app.layout.folds();
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(theme::surface(ui.ctx(), Surface::Canvas)))
             .show(ui, |ui| {
@@ -132,10 +133,46 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
         return;
     }
 
+    // Separated panels each keep half a gutter around themselves; the other
+    // half goes round the whole editor, so the window's edges get the same
+    // gutter as the seams between panels.
+    let half = app.panel_style.gutter() / 2.0;
+    let area = ui.available_rect_before_wrap().shrink(half);
+    ui.painter().rect_filled(
+        ui.available_rect_before_wrap(),
+        0.0,
+        theme::surface(ui.ctx(), Surface::Canvas),
+    );
+    ui.scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
+        editor(app, ui, actions, blocked);
+    });
+    ui.advance_cursor_after_rect(area);
+    reference_popup(app, ui.ctx(), actions);
+}
+
+/// The editor: the chat, timeline, browser, inspector, export and viewer.
+fn editor(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool) {
     let mode = app.layout.mode;
-    let folds = app.layout.folds();
     let mut sizes = app.layout.sizes();
     let egui_ctx = ui.ctx().clone();
+    let gutter = app.panel_style.gutter();
+    let wanted = app.layout.folds();
+    let folds = if app.auto_fold {
+        let room = ui.available_rect_before_wrap();
+        layout::fit(
+            wanted,
+            layout::Room {
+                width: room.width() + gutter,
+                height: room.height() + gutter,
+                docked: if app.export_open { EXPORT_WIDTH } else { 0.0 },
+                gutter,
+            },
+            app.layout.last_opened,
+        )
+    } else {
+        wanted
+    };
+    app.shown = folds;
 
     // The panels are laid out outside in (chat, timeline, export,
     // inspector, browser, viewer), as egui's panels must be, but filled in
@@ -169,7 +206,7 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
         }
         chat = Some(rect);
     } else {
-        let rect = rail_panel(ui, Region::Chat);
+        let rect = rail_panel(app, ui, Region::Chat);
         rail_button(app, ui, rect, Region::Chat, actions);
     }
 
@@ -197,13 +234,14 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
         }
         Body::Panel(rect)
     } else {
-        Body::Rail(rail_panel(ui, Region::Timeline))
+        Body::Rail(rail_panel(app, ui, Region::Timeline))
     };
 
     let export = app.export_open.then(|| {
         let shown = egui::Panel::right("export")
             .resizable(true)
             .default_size(EXPORT_WIDTH)
+            .show_separator_line(gutter <= 0.0)
             .frame(panel_frame(app, &egui_ctx, "export"))
             .show(ui, |ui| {
                 let rect = ui.max_rect();
@@ -371,7 +409,6 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
     {
         *slot = sizes;
     }
-    reference_popup(app, ui.ctx(), actions);
 }
 
 /// The region a docked panel is painted as: the timeline its own level, the
@@ -390,18 +427,38 @@ fn region_of(key: &str) -> Surface {
 /// transparent except on the focused panel, where it is `ring`
 /// (`#737373`): the only focus cue a panel has, as in Selects. A
 /// [`widgets::panel_header`] called first bleeds back across the inset.
+///
+/// In the Separated style the panel is instead a card: rounded corners and
+/// half a [`theme::GUTTER`] of the window's background on every side, so
+/// two neighbours sit a gutter apart and no separator line is needed. Its
+/// resting outline is a hairline, so the card's edge holds on themes where
+/// the panel and window colours are close.
 fn panel_frame(app: &App, ctx: &egui::Context, key: &str) -> egui::Frame {
     let focused =
         ctx.data(|data| data.get_temp::<egui::Id>(focus_id())) == Some(egui::Id::unique(key));
+    let separated = app.panel_style == layout::PanelStyle::Separated;
     let stroke = if focused {
         theme::panel_focus(&app.theme)
+    } else if separated {
+        egui::Stroke::new(1.0, theme::ink(&app.theme, theme::INK_05))
     } else {
         egui::Stroke::new(1.0, egui::Color32::TRANSPARENT)
     };
-    egui::Frame::new()
-        .fill(theme::surface(ctx, region_of(key)))
+    surface_frame(app, theme::surface(ctx, region_of(key)))
         .stroke(stroke)
         .inner_margin(theme::margin(theme::PANEL_INSET - 1.0))
+}
+
+/// The frame every docked panel and rail shares: `fill`, and in the
+/// Separated style rounded corners and half a gutter around it.
+fn surface_frame(app: &App, fill: egui::Color32) -> egui::Frame {
+    let frame = egui::Frame::new().fill(fill);
+    match app.panel_style {
+        layout::PanelStyle::Flush => frame,
+        layout::PanelStyle::Separated => frame
+            .corner_radius(egui::CornerRadius::same(theme::PANEL_RADIUS))
+            .outer_margin(theme::margin(app.panel_style.gutter() / 2.0)),
+    }
 }
 
 /// Where the focused panel's key is kept between frames.
@@ -478,6 +535,8 @@ fn split(
     } else {
         panel.resizable(false).exact_size(size)
     };
+    // A card with a gutter round it needs no line to tell it apart.
+    let panel = panel.show_separator_line(frame.outer_margin.sum() == egui::Vec2::ZERO);
     // The panel holds nothing yet: egui grows a panel to fit whatever its
     // contents ask for, and a region that fills "all available height"
     // would otherwise ratchet its panel up to the maximum and be taken for
@@ -581,8 +640,9 @@ pub(crate) fn claims(ctx: &egui::Context) -> u64 {
 }
 
 /// A folded panel's rail, laid out: the rect its button goes in
-/// ([`rail_button`]).
-fn rail_panel(ui: &mut Ui, region: Region) -> egui::Rect {
+/// ([`rail_button`]). In the Separated style the rail is a card like the
+/// panels, a gutter wider so its button keeps its room.
+fn rail_panel(app: &App, ui: &mut Ui, region: Region) -> egui::Rect {
     let id = ("rail", region.key());
     let panel = match region {
         Region::Chat | Region::Browser => egui::Panel::left(id),
@@ -594,29 +654,29 @@ fn rail_panel(ui: &mut Ui, region: Region) -> egui::Rect {
         ui.advance_cursor_after_rect(rect);
         rect
     };
+    let gutter = app.panel_style.gutter();
+    let fill = theme::surface(ui.ctx(), Surface::Panel);
     if region == Region::Chat {
         // Selects' folded chat: a 44 px rail holding one 32 px icon
         // button, 8 px from the top; no label.
         return panel
-            .exact_size(theme::CHAT_RAIL)
+            .exact_size(theme::CHAT_RAIL + gutter)
             .resizable(false)
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::surface(ui.ctx(), Surface::Panel))
-                    .inner_margin(egui::Margin {
-                        left: 0,
-                        right: 0,
-                        top: theme::as_margin(theme::SPACE_SM),
-                        bottom: 0,
-                    }),
-            )
+            .show_separator_line(gutter <= 0.0)
+            .frame(surface_frame(app, fill).inner_margin(egui::Margin {
+                left: 0,
+                right: 0,
+                top: theme::as_margin(theme::SPACE_SM),
+                bottom: 0,
+            }))
             .show(ui, reserve)
             .inner;
     }
     panel
-        .exact_size(layout::RAIL)
+        .exact_size(layout::RAIL + gutter)
         .resizable(false)
-        .frame(egui::Frame::new().fill(theme::surface(ui.ctx(), Surface::Panel)))
+        .show_separator_line(gutter <= 0.0)
+        .frame(surface_frame(app, fill))
         .show(ui, reserve)
         .inner
 }

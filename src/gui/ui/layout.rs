@@ -23,6 +23,13 @@
 //! Only the Default view's arrangement is written to the config; the other
 //! views start from their own defaults each run, which is what makes them
 //! predictable to switch to.
+//!
+//! **Small windows.** What the user opened is a request; [`fit`] decides
+//! what the window has room for. When the panels' minimum widths do not
+//! fit, the inspector folds first, then the browser, then the chat (the
+//! panel opened last never folds), and the timeline folds when the window
+//! is too short for it and a usable viewer. Those folds are not saved:
+//! widen the window and the panels come back.
 
 use crate::config::{Config, PanelSizes};
 
@@ -46,6 +53,60 @@ pub const MIN_VIEWER: f32 = 240.0;
 
 /// The largest share of its parent a side panel may take.
 pub const MAX_SHARE: f32 = 0.45;
+
+/// The least height left to the viewer before the timeline folds on its
+/// own (see [`fit`]).
+pub const MIN_VIEWER_HEIGHT: f32 = 180.0;
+
+/// How the workspace's panels are told apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+pub enum PanelStyle {
+    /// Each panel a rounded card on the window's background, with a
+    /// gutter between neighbours.
+    #[default]
+    Separated,
+    /// Panels touching, one hairline between them (Selects' look).
+    Flush,
+}
+
+impl PanelStyle {
+    /// Every style, in the order Settings shows them.
+    pub const ALL: [Self; 2] = [Self::Separated, Self::Flush];
+
+    /// The name Settings shows.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Separated => "Separated",
+            Self::Flush => "Flush",
+        }
+    }
+
+    /// The stable name the config persists. Never rename one.
+    #[must_use]
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Separated => "separated",
+            Self::Flush => "flush",
+        }
+    }
+
+    /// The style with this stable name.
+    #[must_use]
+    pub fn from_key(key: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.key() == key)
+    }
+
+    /// The space between two panels (and between a panel and the
+    /// window's edge) in this style.
+    #[must_use]
+    pub fn gutter(self) -> f32 {
+        match self {
+            Self::Separated => super::theme::GUTTER,
+            Self::Flush => 0.0,
+        }
+    }
+}
 
 /// A workspace arrangement, picked from the top bar or with `Alt+1…4`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -273,6 +334,8 @@ pub struct Layout {
     folds: [Folds; 4],
     /// Each mode's splits, by [`ViewMode::ALL`] position.
     sizes: [PanelSizes; 4],
+    /// The panel the user opened last: [`fit`] folds others before it.
+    pub last_opened: Option<Region>,
 }
 
 impl Default for Layout {
@@ -283,6 +346,7 @@ impl Default for Layout {
             mode: ViewMode::Default,
             folds,
             sizes,
+            last_opened: None,
         }
     }
 }
@@ -343,6 +407,11 @@ impl Layout {
         if let Some(folds) = self.folds.get_mut(self.mode.index()) {
             folds.set(region, open);
         }
+        if open {
+            self.last_opened = Some(region);
+        } else if self.last_opened == Some(region) {
+            self.last_opened = None;
+        }
     }
 
     /// Folds `region` if it is open, opens it if folded.
@@ -392,6 +461,62 @@ pub fn span(fraction: f32, total: f32, min: f32) -> f32 {
     };
     let max = (total * MAX_SHARE).max(min.min(total));
     (fraction * total).clamp(min.min(max), max)
+}
+
+/// The room [`fit`] has to work with, and what already takes some of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Room {
+    /// The width below the top bar, window edge to window edge.
+    pub width: f32,
+    /// The height left to the chat, browser, viewer and timeline.
+    pub height: f32,
+    /// The width a docked panel outside the four (export) takes.
+    pub docked: f32,
+    /// The space between two panels.
+    pub gutter: f32,
+}
+
+/// Which of the `wanted` panels the window has room for: the inspector,
+/// then the browser, then the chat fold until the open panels' minimum
+/// widths and the viewer's fit across; the timeline folds when it and a
+/// usable viewer do not fit down. `keep` (the panel opened last) never
+/// folds. See the module docs.
+#[must_use]
+pub fn fit(wanted: Folds, room: Room, keep: Option<Region>) -> Folds {
+    if !room.width.is_finite() || !room.height.is_finite() {
+        return wanted;
+    }
+    let mut shown = wanted;
+    let gutter = room.gutter.max(0.0);
+    let need = |folds: Folds| {
+        let chat = if folds.chat {
+            MIN_CHAT
+        } else {
+            super::theme::CHAT_RAIL
+        };
+        let side = |open: bool, min: f32| if open { min + gutter } else { 0.0 };
+        chat + gutter
+            + side(folds.browser, MIN_BROWSER)
+            + side(folds.inspector, MIN_INSPECTOR)
+            + MIN_VIEWER
+            + room.docked
+            + gutter * 2.0
+    };
+    for region in [Region::Inspector, Region::Browser, Region::Chat] {
+        if need(shown) <= room.width {
+            break;
+        }
+        if keep != Some(region) {
+            shown.set(region, false);
+        }
+    }
+    if shown.timeline
+        && keep != Some(Region::Timeline)
+        && room.height < MIN_TIMELINE + MIN_VIEWER_HEIGHT + gutter * 3.0
+    {
+        shown.timeline = false;
+    }
+    shown
 }
 
 /// The Vertical view's sides: the width each of browser and inspector gets
@@ -491,6 +616,85 @@ mod tests {
             "never wider than the parent"
         );
         assert_eq!(span(0.3, f32::NAN, 200.0), 0.0, "no parent, no panel");
+    }
+
+    #[test]
+    fn panel_style_keys_round_trip() {
+        for style in PanelStyle::ALL {
+            assert_eq!(PanelStyle::from_key(style.key()), Some(style), "{style:?}");
+        }
+        assert!(
+            PanelStyle::Flush.gutter().abs() < 1e-6,
+            "flush has no gutter"
+        );
+        assert!(PanelStyle::Separated.gutter() > 0.0, "separated has one");
+    }
+
+    /// A room `width` × `height` with no docked panel and no gutter.
+    fn room(width: f32, height: f32) -> Room {
+        Room {
+            width,
+            height,
+            docked: 0.0,
+            gutter: 0.0,
+        }
+    }
+
+    #[test]
+    fn a_wide_window_shows_what_was_asked_for() {
+        let shown = fit(Folds::ALL_OPEN, room(1800.0, 1000.0), None);
+        assert_eq!(shown, Folds::ALL_OPEN, "everything fits");
+        let shown = fit(Folds::ALL_FOLDED, room(1800.0, 1000.0), None);
+        assert_eq!(shown, Folds::ALL_FOLDED, "nothing is unfolded");
+    }
+
+    #[test]
+    fn a_narrow_window_folds_the_inspector_then_the_browser_then_the_chat() {
+        // chat 240 + browser 200 + inspector 220 + viewer 240 = 900.
+        let shown = fit(Folds::ALL_OPEN, room(899.0, 1000.0), None);
+        assert!(!shown.inspector, "the inspector goes first");
+        assert!(shown.browser && shown.chat, "the rest stay");
+        let shown = fit(Folds::ALL_OPEN, room(600.0, 1000.0), None);
+        assert!(!shown.inspector && !shown.browser, "then the browser");
+        assert!(shown.chat, "chat 240 + viewer 240 still fit in 600");
+        let shown = fit(Folds::ALL_OPEN, room(400.0, 1000.0), None);
+        assert!(!shown.chat, "and last the chat");
+    }
+
+    #[test]
+    fn the_panel_opened_last_is_never_folded_to_fit() {
+        let shown = fit(
+            Folds::ALL_OPEN,
+            room(899.0, 1000.0),
+            Some(Region::Inspector),
+        );
+        assert!(shown.inspector, "the one asked for stays");
+        assert!(!shown.browser, "the browser goes in its place");
+    }
+
+    #[test]
+    fn a_short_window_folds_the_timeline_and_a_gutter_costs_room() {
+        let shown = fit(Folds::ALL_OPEN, room(1800.0, 300.0), None);
+        assert!(!shown.timeline, "no room for timeline and viewer");
+        let kept = fit(Folds::ALL_OPEN, room(1800.0, 300.0), Some(Region::Timeline));
+        assert!(kept.timeline, "unless it was just opened");
+        let gutters = Room {
+            gutter: 6.0,
+            ..room(900.0, 1000.0)
+        };
+        assert!(
+            !fit(Folds::ALL_OPEN, gutters, None).inspector,
+            "gutters count"
+        );
+    }
+
+    #[test]
+    fn opening_a_panel_makes_it_the_one_kept() {
+        let mut layout = Layout::default();
+        layout.set_open(Region::Browser, true);
+        assert_eq!(layout.last_opened, Some(Region::Browser));
+        layout.toggle(Region::Browser);
+        assert_eq!(layout.last_opened, None, "folding it forgets it");
     }
 
     #[test]

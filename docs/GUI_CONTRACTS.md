@@ -43,8 +43,10 @@ Home screen (`pages::night`) replaces the workspace when no night is open or Hom
 The guide strip (`pages::night::guide`) sits under the top bar on Home and in the editor
 alike; other regions ask it for a stage's next step with `Action::RunStep(Stage)`, and it
 runs that through Home's one pipeline queue.
-Look: neutral studio greys (signature theme), small type, flat panels with 1 px borders,
-thumbnails carry the colour. Reference: Selects (tryselects.com) — study its density.
+Look: neutral studio greys (signature theme), small type, flat panels drawn as separated
+cards (or flush with 1 px borders, a setting), thumbnails carry the colour. The interface
+size follows the display (`ui::scale`) unless the user picks one; side panels fold to fit
+a small window (`layout::fit`). Reference: Selects (tryselects.com) — study its density.
 
 Proportions are Selects': chat 22 % of the window; browser 21 %, viewer 58 %,
 inspector 21 % of the editor width; timeline 45 % of the editor height. Every

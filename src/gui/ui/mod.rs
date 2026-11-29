@@ -35,6 +35,7 @@ pub mod keymap;
 pub mod layout;
 pub mod modal;
 pub mod motion;
+pub mod scale;
 pub mod settings;
 pub mod shortcut_sheet;
 pub mod theme;

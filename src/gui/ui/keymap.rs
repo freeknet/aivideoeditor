@@ -278,6 +278,32 @@ pub const COMMANDS: &[Command] = &[
         None,
         || Action::OpenSettings,
     ),
+    // The browser's zoom keys. Final Cut zooms its music view with
+    // Cmd+= / Cmd+-, so under that preset the interface size takes Alt too.
+    global(
+        "ui-bigger",
+        "Make the interface bigger",
+        with(CMD, Key::Equals),
+        None,
+        Some(with(CMD_ALT, Key::Equals)),
+        || Action::UiBigger,
+    ),
+    global(
+        "ui-smaller",
+        "Make the interface smaller",
+        with(CMD, Key::Minus),
+        None,
+        Some(with(CMD_ALT, Key::Minus)),
+        || Action::UiSmaller,
+    ),
+    global(
+        "ui-auto",
+        "Interface size: Auto (fit the display)",
+        with(CMD, Key::Num0),
+        None,
+        None,
+        || Action::SetUiScale(None),
+    ),
     global(
         "open-night",
         "Open a project",

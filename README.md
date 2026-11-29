@@ -28,7 +28,7 @@ Flow Night rules favour fire on the drop. Footage without fire, or music without
 still gets a cut, and every rule (repeats, people, footage to avoid, the
 drop) is the project's to change under *Rules* in the Home screen's settings.
 
-![The editor: chat, shot browser, viewer, inspector and the cut on the beat grid](docs/images/review.png)
+![The editor: chat, shot browser, viewer, inspector and the cut on the timeline](docs/images/review.png)
 
 ## What it does
 
@@ -43,6 +43,7 @@ drop) is the project's to change under *Rules* in the Home screen's settings.
 | **Check findings** | A live rule check flags repeats, a performer twice in a row, a crop outside the frame, no fire on the drop. Each finding has **Fix** (the best automatic fix, as an undoable new version), **Ask chat** and, for soft findings, **Accept**. |
 | **Editing** | Timeline on the beat grid with versions, compare, undo, ranked alternatives per shot (`A`), **markers** and comments; a Shots browser with search and grouping by act. |
 | **Chat assistant** | Ask for changes in plain words; answers come back as diff cards with the predicted check. Runs on **Claude Code**, the **Claude API** or a **local model**. |
+| **Workspace** | Chat, browser, viewer, inspector and timeline as separate panels (or flush, a setting), four view modes, and an interface size that follows your display or is yours to set (`Ctrl+=` / `Ctrl+-`). On a small window the side panels fold to make room. |
 | **Export** | Renders each cut to MP4 plus a 720p preview (x264, NVENC or AMF) under the names you chose, and **never overwrites a file it did not make**. **OTIO** timelines for Resolve or Kdenlive. |
 
 | | |
@@ -335,6 +336,10 @@ a person, the chat or another program.
   at Q4 uses about 3.7 GB of VRAM.
 - **Chat:** `ANTHROPIC_API_KEY` (or the chat settings) for the Claude API;
   `AVE_LLM_URL` for a local llama.cpp chat server.
+- **Display:** **Settings → Display** sets the interface size (Auto sizes it
+  to the display: 100 % at 1080 lines, 115 % at 1440, 150 % at 2160), the
+  panel style (Separated or Flush) and whether side panels fold on a small
+  window. `Ctrl+=` / `Ctrl+-` step the size and `Ctrl+0` goes back to Auto.
 
 ## Development
 

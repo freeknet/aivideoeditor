@@ -130,6 +130,15 @@ pub const PANEL_HEADER_HEIGHT: f32 = 40.0;
 /// bleeds back across it, so its hairline runs edge to edge.
 pub const PANEL_INSET: f32 = SPACE_SM;
 
+/// The gutter between two panels, and between a panel and the window's
+/// edge, in the Separated panel style: enough of the window's background
+/// to show each panel as its own card. Off the 4 px grid on purpose: 4
+/// reads as a seam on the dark themes, 8 as wasted room.
+pub const GUTTER: f32 = 6.0;
+
+/// The corner radius on a panel in the Separated style (`rounded-lg`).
+pub const PANEL_RADIUS: u8 = RADIUS_LG;
+
 /// The height of the status bar.
 pub const STATUS_HEIGHT: f32 = 24.0;
 

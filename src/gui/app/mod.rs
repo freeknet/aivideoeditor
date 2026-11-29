@@ -225,6 +225,16 @@ pub enum Action {
     /// music, draft the first cut…) from whatever screen asked; the guide
     /// strip runs it through Home's pipeline queue.
     RunStep(Stage),
+    /// Set the interface size (`None`: Auto, from the display).
+    SetUiScale(Option<f32>),
+    /// Make the interface one step bigger (`Ctrl+=`).
+    UiBigger,
+    /// Make the interface one step smaller (`Ctrl+-`).
+    UiSmaller,
+    /// Draw the workspace's panels in this style.
+    SetPanelStyle(ui::layout::PanelStyle),
+    /// Switch folding side panels on a small window off or back on.
+    ToggleAutoFold,
 }
 
 /// The application state.
@@ -285,6 +295,17 @@ pub struct App {
     /// Messages handed to the chat by other regions, oldest first; the
     /// assistant takes them.
     pub(crate) chat_inbox: Vec<String>,
+    /// The interface size the user chose; `None` is Auto.
+    pub(crate) ui_scale: Option<f32>,
+    /// Keeps the zoom factor on [`Self::ui_scale`] and measures the display.
+    pub(crate) scaler: ui::scale::Scaler,
+    /// How the panels are drawn.
+    pub(crate) panel_style: ui::layout::PanelStyle,
+    /// Whether side panels fold on their own when the window is small.
+    pub(crate) auto_fold: bool,
+    /// The panels actually on screen last frame: the layout's folds after
+    /// [`ui::layout::fit`]. The top bar's toggles show these.
+    pub(crate) shown: ui::layout::Folds,
 }
 
 impl App {
@@ -322,6 +343,15 @@ impl App {
             .and_then(ui::keymap::Preset::from_key)
             .unwrap_or_default();
         let recent_searches = config.recent_searches.clone().unwrap_or_default();
+        ui::scale::install(ctx);
+        let shown = layout.folds();
+        let ui_scale = config.ui_scale;
+        let panel_style = config
+            .panel_style
+            .as_deref()
+            .and_then(ui::layout::PanelStyle::from_key)
+            .unwrap_or_default();
+        let auto_fold = config.auto_fold.unwrap_or(true);
         let mut app = Self {
             page: config
                 .page
@@ -354,6 +384,11 @@ impl App {
             browser_tab: BrowserTab::Shots,
             ref_popup: false,
             chat_inbox: Vec::new(),
+            ui_scale,
+            scaler: ui::scale::Scaler::default(),
+            panel_style,
+            auto_fold,
+            shown,
         };
         app.jobs.set_context(ctx);
         let reopen = open.or_else(|| {
@@ -380,6 +415,7 @@ impl App {
 
     /// Draws one frame into the root `Ui`.
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.scaler.frame(ui.ctx(), self.ui_scale);
         self.remember_window_size(ui.ctx());
         if !self.jobs.poll().is_empty()
             && let Some(project) = &mut self.project
@@ -424,7 +460,15 @@ impl App {
                 }
                 self.layout.mode = mode;
             }
-            Action::TogglePanel(region) => self.layout.toggle(region),
+            // A panel folded only because the window is small opens (and
+            // something else folds to make room) rather than being folded.
+            Action::TogglePanel(region) => {
+                if self.layout.is_open(region) && !self.shown.get(region) {
+                    self.layout.set_open(region, true);
+                } else {
+                    self.layout.toggle(region);
+                }
+            }
             Action::FocusRegion(region) => {
                 self.home = false;
                 self.layout.set_open(region, true);
@@ -462,6 +506,17 @@ impl App {
                 }
             }
             Action::RunStep(stage) => self.pages.night.guide.requests.push(stage),
+            Action::SetUiScale(scale) => {
+                self.ui_scale = scale.filter(|s| crate::config::UI_SCALE_RANGE.contains(s));
+            }
+            Action::UiBigger => {
+                self.ui_scale = Some(ui::scale::bigger(self.current_scale()));
+            }
+            Action::UiSmaller => {
+                self.ui_scale = Some(ui::scale::smaller(self.current_scale()));
+            }
+            Action::SetPanelStyle(style) => self.panel_style = style,
+            Action::ToggleAutoFold => self.auto_fold = !self.auto_fold,
             Action::OpenSettings => self.settings_open = true,
             Action::CloseSettings => self.settings_open = false,
             Action::OpenCommands => self.commands.open(),
@@ -605,14 +660,28 @@ impl App {
         self.config.page = Some(self.page.key().to_string());
         self.config.theme = Some(self.theme.id.clone());
         self.config.keymap = Some(self.keymap.key().to_owned());
+        self.config.ui_scale = self.ui_scale;
+        self.config.panel_style = Some(self.panel_style.key().to_owned());
+        self.config.auto_fold = Some(self.auto_fold);
         self.layout.write(&mut self.config);
+    }
+
+    /// The interface size in force: the chosen one, or Auto's.
+    #[must_use]
+    pub(crate) fn current_scale(&self) -> f32 {
+        self.ui_scale.unwrap_or_else(|| self.scaler.auto())
     }
 
     /// Keeps the restored window size in the config, so the next start
     /// opens the window the size it was left.
+    ///
+    /// The viewport reports egui points, which shrink as the interface
+    /// grows; the config (and the window builder) want the system's
+    /// logical points, so the zoom factor is multiplied back out.
     fn remember_window_size(&mut self, ctx: &egui::Context) {
         let (rect, maximized) =
             ctx.input(|input| (input.viewport().inner_rect, input.viewport().maximized));
+        let rect = rect.map(|rect| rect.scale_from_center(ctx.zoom_factor()));
         if maximized == Some(true) {
             return;
         }

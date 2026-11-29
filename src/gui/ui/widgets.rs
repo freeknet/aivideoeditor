@@ -1086,6 +1086,87 @@ fn material_icon_button(
     let response = ui.add(button);
     tip(response, theme, label, keys)
 }
+
+/// One button of a [`toggle_group`].
+#[derive(Clone, Debug)]
+pub struct GroupToggle<'a> {
+    /// Its icon.
+    pub glyph: char,
+    /// What it does, for the tooltip and screen readers.
+    pub label: &'a str,
+    /// Its keys, as `kbd` chips in the tooltip (may be empty).
+    pub keys: String,
+    /// Whether it is on.
+    pub on: bool,
+}
+
+/// Icon toggles that belong together (the top bar's panel switches) as one
+/// control, `height` tall: a muted track, as [`segmented`]'s, with each
+/// toggle that is on lit by a [`theme::selected_fill`] pill inside it, and
+/// Material's state layer for hover and press. Unlike a row of
+/// [`icon_toggle_sized`], neighbours that are both on stay two shapes.
+/// Returns the index of the toggle clicked this frame, if any.
+pub fn toggle_group(
+    ui: &mut Ui,
+    theme: &Palette,
+    items: &[GroupToggle<'_>],
+    height: f32,
+) -> Option<usize> {
+    let pad = 2.0;
+    let cell = height - pad * 2.0;
+    let count = items.len() as f32;
+    let (track, _) = ui.allocate_exact_size(
+        Vec2::new(cell * count + pad * (count + 1.0), height),
+        Sense::hover(),
+    );
+    ui.painter().rect_filled(
+        track,
+        CornerRadius::same(theme::RADIUS_MD),
+        theme::popover_fill(theme),
+    );
+    let mut clicked = None;
+    for (index, item) in items.iter().enumerate() {
+        let x = track.left() + pad + (cell + pad) * index as f32;
+        let rect = Rect::from_min_size(egui::pos2(x, track.top() + pad), Vec2::splat(cell));
+        let id = ui.scope_id().with(("toggle-group", item.label));
+        let response = ui.interact(rect, id, Sense::click());
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), item.on, item.label)
+        });
+        let lift = hover_t(ui, id, response.hovered());
+        let lit = fade(ui.ctx(), id.with("on"), item.on);
+        let painter = ui.painter();
+        let radius = CornerRadius::same(theme::RADIUS);
+        // On: a lighter pill, so a row of open panels reads as lit, not as
+        // a row of holes; off: the bare track.
+        if lit > 0.0 {
+            painter.rect_filled(
+                rect,
+                radius,
+                theme::selected_fill(theme).gamma_multiply(lit),
+            );
+        }
+        state_layer(painter, theme, &response, rect, radius);
+        let rest = if item.on {
+            theme.text
+        } else {
+            theme.text_muted
+        };
+        icons::paint(
+            painter,
+            rect,
+            item.glyph,
+            icons::SIZE,
+            blend(rest, theme.text, lift),
+        );
+        focus_ring(ui, theme, &response);
+        if tip(response, theme, item.label, &item.keys).clicked() {
+            clicked = Some(index);
+        }
+    }
+    clicked
+}
+
 /// A ghost dropdown trigger: `label` in 12 px Medium, muted until hovered
 /// (or `open`), and a trailing chevron, 28 px tall, 8 px corners. Hand the
 /// response to `egui::Popup::menu` for its menu. `tooltip` names it.

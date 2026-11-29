@@ -54,9 +54,11 @@ specs (they win over `05-selects-ui.md` §8 where the two differ).
    for message bodies, the composer, list-row names and menu items; numbers
    and timecode in `theme::tabular`. Nothing in a panel header is bold or
    larger than 12.
-9. **Panels are flat.** No shadows, no gaps, no card around a panel's body.
-   Only floating things carry a shadow (menus, popovers) or the glass recipe
-   (anything over footage).
+9. **Panels are flat.** No shadows, and no card *inside* a panel's body.
+   The workspace frames each panel itself (see the shell below): never draw
+   your own gutter, outline or rounded corner round a panel. Only floating
+   things carry a shadow (menus, popovers) or the glass recipe (anything
+   over footage).
 10. **Default egui widgets are already styled** (outline buttons, combo
     boxes, text fields, menus, scrollbars). Use them freely; reach for a
     component below when you need what it adds.
@@ -161,6 +163,8 @@ should lay digits out in fixed cells (or use `theme::mono`).
 |---|---|---|
 | `SPACE_XS` / `SM` / `MD` / `LG` / `XL` | 4 / 8 / 12 / 16 / 24 | every gap and margin |
 | `PANEL_INSET` | 8 | a docked panel's inset (7 + the 1 px focus outline) |
+| `GUTTER` | 6 | between Separated panels, and between a panel and the window edge (off-grid: 4 reads as a seam, 8 as waste) |
+| `PANEL_RADIUS` | 10 | a Separated panel's corners (`RADIUS_LG`) |
 | `PANEL_HEADER_HEIGHT` | 40 | every panel header (`h-10`), 6 px side padding, 2 px gaps |
 | `HEADER_HEIGHT` | 52 | the top bar |
 | `STATUS_HEIGHT` | 24 | the status bar |
@@ -202,13 +206,32 @@ the timeline pages along with a playing clip rather than gliding.
 
 ## The shell (what the workspace already does)
 
-- **Panels touch**: one 1 px white-10 % separator between neighbours, no
-  gap; each on its region's surface with a 1 px outline that is transparent, or
-  `#737373` on the focused panel (the last one pressed in).
-- **Top bar**: 52 px, the chrome surface, hairline under; home and the 14 px Medium
-  night name on the left; the 36 px search pill centred; panel toggles,
-  view mode (`PANELS_LEFT_BOTTOM`), preferences (`SETTINGS_2`) and Export
-  (a filled secondary `SHARE` square) on the right.
+- **Panel style** (Settings → Display, `layout::PanelStyle`). **Separated**
+  (the default): each panel is a card on its region's surface, with
+  `PANEL_RADIUS` corners and an ink-5 % hairline, sitting a `GUTTER` apart
+  on the canvas surface, so the chat, browser, viewer, inspector and
+  timeline read as separate places. **Flush** (Selects' look): panels
+  touch, one 1 px white-10 % separator between neighbours. In both, the
+  focused panel (the last one pressed in) has a `#737373` outline. Panel
+  code never sees the difference: the frame is the workspace's.
+- **Interface size** (Settings → Display, `ui::scale`, `Ctrl+=` / `Ctrl+-`,
+  `Ctrl+0` for Auto): a zoom factor over every token above. Auto is 100 %
+  on a 1080-line display (in the system's logical points), 115 % at 1440,
+  150 % at 2160, and 90 % on a short laptop screen. Tokens stay in points:
+  never multiply a size by the scale yourself.
+- **Small windows** (`layout::fit`, on unless switched off in Settings):
+  when the open panels' minimum widths do not fit, the inspector folds,
+  then the browser, then the chat; the timeline folds when the window is
+  too short for it and a 180 px viewer. The panel opened last is never the
+  one folded, and the folds are not saved. The top bar's toggles show
+  what is on screen.
+- **Top bar**: 52 px, the chrome surface, hairline under; home and the 14 px
+  Medium night name on the left; the 36 px search pill centred; on the
+  right the four panel toggles as one `widgets::toggle_group` (a `popover`
+  track, each open panel lit by a `selected_fill` pill, in the order the
+  panels sit: chat, browser, timeline, inspector), then view mode
+  (`PANELS_LEFT_BOTTOM`), settings (`SETTINGS_2`) and Export (a filled
+  secondary `SHARE` square), 8 px between the groups.
 - **Folded panels**: the chat leaves a 44 px rail with one 32 px
   `MESSAGE_SQUARE` button; the browser and inspector leave **no rail** but a
   glass button in the viewer's top-left / top-right corner (6 px inset).
@@ -256,6 +279,7 @@ your own on those pages.
 | a menu trigger that names its current choice | `dropdown_button(ui, theme, "Best", "Sort by", open)` | ghost, 28 px, 12 px Medium, muted until hovered or `open`, trailing chevron; hand the response to `egui::Popup::menu` |
 | an icon-only action | `icon_btn(ui, theme, icons::X, "Close", keys)` | egui-material3's standard icon button, 28 px, square shape, the 16 px Lucide glyph via `Icon::glyph` (`widgets::lucide`) and `icon_size`; `min_touch_target(false)`, so it takes exactly its square; tooltip with `kbd` keys; `keys` may be `""` |
 | an icon toggle | `icon_toggle(ui, theme, glyph, label, keys, on)` | Material's toggle icon button (primary icon when on, toggled state for screen readers); `icon_toggle_sized(.., size)` for 24/32/36 px |
+| icon toggles that belong together | `toggle_group(ui, theme, &[GroupToggle { .. }], height)` | one `popover` track, each toggle that is on lit by a `selected_fill` pill inside it, Material's state layer for hover and press; returns the index clicked. Never a row of `icon_toggle`s touching |
 | a text action | `ghost_button`, `outline_button`, `primary_button`, `key_button` | 28 px, SemiBold 12, radius 8 |
 | a text action with an icon, or another variant or size | `button_with(ui, theme, ButtonKind::Outline, Some(icons::PLUS), "Add")`, `button_sized(.., 36.0)` | `ButtonKind::{Ghost, Outline, Secondary, Primary, Key, Destructive}`; empty label = square icon button |
 | a mode, a small option set | `segmented(ui, theme, &mut current, &[..])` | muted track, raised pill |

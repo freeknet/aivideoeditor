@@ -36,13 +36,15 @@ pub fn draw(app: &App, ctx: &egui::Context, actions: &mut Vec<Action>) {
             .auto_shrink([false, true])
             .show(ui, |ui| {
                 appearance(app, ui, actions);
-                ui.add_space(SPACE_LG);
+                divider(app, ui);
+                display(app, ui, actions);
+                divider(app, ui);
                 keyboard(app, ui, actions);
-                ui.add_space(SPACE_LG);
+                divider(app, ui);
                 behaviour(app, ui, actions);
-                ui.add_space(SPACE_LG);
+                divider(app, ui);
                 tools(app, ui, actions);
-                ui.add_space(SPACE_LG);
+                divider(app, ui);
                 captions(app, ui, actions);
             });
         ui.add_space(SPACE_LG);
@@ -54,6 +56,94 @@ pub fn draw(app: &App, ctx: &egui::Context, actions: &mut Vec<Action>) {
     if outcome.dismissed || outcome.inner == Some(true) {
         actions.push(Action::CloseSettings);
     }
+}
+
+/// The space and hairline between two sections, so each reads as its own
+/// group rather than one long list.
+fn divider(app: &App, ui: &mut Ui) {
+    ui.add_space(SPACE_LG);
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 1.0), egui::Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.center().y,
+        super::theme::ink_line(&app.theme),
+    );
+    ui.add_space(SPACE_LG);
+}
+
+/// Display: how big the interface is, how panels are told apart, and
+/// whether they fold on a small window.
+fn display(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
+    widgets::title(ui, &app.theme, "Display");
+    ui.add_space(SPACE_SM);
+    let auto = super::scale::percent(app.scaler.auto());
+    let mut sizes: Vec<(Option<f32>, String)> = vec![(None, "Auto".to_owned())];
+    sizes.extend(
+        [0.9, 1.0, 1.1, 1.25, 1.5]
+            .into_iter()
+            .map(|s| (Some(s), super::scale::percent(s))),
+    );
+    let items: Vec<(Option<f32>, &str)> = sizes.iter().map(|(v, l)| (*v, l.as_str())).collect();
+    settings_row(app, ui, "Interface size", |ui| {
+        let mut current = app.ui_scale;
+        if widgets::segmented(ui, &app.theme, &mut current, &items) {
+            actions.push(Action::SetUiScale(current));
+        }
+    });
+    let keys = |id| {
+        super::keymap::command(id)
+            .map(|command| command.hint(app.keymap))
+            .unwrap_or_default()
+    };
+    let now = super::scale::percent(app.current_scale());
+    widgets::muted(
+        ui,
+        &app.theme,
+        &format!(
+            "Now {now}; Auto is {auto} on this display. {} / {} to step, {} for Auto.",
+            keys("ui-bigger"),
+            keys("ui-smaller"),
+            keys("ui-auto"),
+        ),
+    );
+    ui.add_space(SPACE_SM);
+    let styles: Vec<(super::layout::PanelStyle, &str)> = super::layout::PanelStyle::ALL
+        .into_iter()
+        .map(|style| (style, style.label()))
+        .collect();
+    settings_row(app, ui, "Panels", |ui| {
+        let mut current = app.panel_style;
+        if widgets::segmented(ui, &app.theme, &mut current, &styles) {
+            actions.push(Action::SetPanelStyle(current));
+        }
+    });
+    let mut fold = app.auto_fold;
+    if widgets::switch(
+        ui,
+        &app.theme,
+        &mut fold,
+        "Fold side panels when the window is too small for them",
+    )
+    .changed()
+    {
+        actions.push(Action::ToggleAutoFold);
+    }
+}
+
+/// One settings row: a label in a fixed column, the control beside it.
+fn settings_row(app: &App, ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(LABEL_WIDTH, super::theme::CONTROL_HEIGHT),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(LABEL_WIDTH);
+                ui.label(egui::RichText::new(label).color(super::theme::rgb(app.theme.text)));
+            },
+        );
+        add(ui);
+    });
 }
 
 /// Captions: where the local vision model is, and whether it is ready.
