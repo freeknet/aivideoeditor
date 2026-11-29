@@ -1425,7 +1425,7 @@ fn context_menu(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, v1_resp: &egu
                     ui,
                     t,
                     Some(icons::TRASH),
-                    "Remove (beats to previous)",
+                    "Lift (beats go to the shot before)",
                     "Del",
                     false,
                 )
