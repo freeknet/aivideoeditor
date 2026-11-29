@@ -482,17 +482,19 @@ pub(super) fn alternatives(
                     for (n, alt) in items.iter().enumerate() {
                         let (card, resp) =
                             ui.allocate_exact_size(vec2(220.0, body.height()), Sense::click());
-                        let hovered = resp.hovered();
                         ui.painter().rect(
                             card,
                             CornerRadius::same(theme::RADIUS_MD),
-                            if hovered {
-                                theme::ink(t, theme::INK_08)
-                            } else {
-                                theme::ink(t, theme::INK_03)
-                            },
+                            theme::ink(t, theme::INK_03),
                             theme::ink_line(t),
                             egui::StrokeKind::Inside,
+                        );
+                        widgets::state_layer(
+                            ui.painter(),
+                            t,
+                            &resp,
+                            card,
+                            CornerRadius::same(theme::RADIUS_MD),
                         );
                         let th_h = card.height() - 8.0;
                         let th = Rect::from_min_size(
@@ -612,11 +614,13 @@ fn count_pill(
         egui::Role::Label
     };
     resp.widget_info(|| egui::WidgetInfo::labeled(role, true, format!("{n} {tip}")));
-    if sense.senses_click() && resp.hovered() {
-        ui.painter().rect_filled(
+    if sense.senses_click() {
+        widgets::state_layer(
+            ui.painter(),
+            t,
+            &resp,
             rect,
             CornerRadius::same(theme::RADIUS),
-            theme::ink(t, theme::INK_08),
         );
     }
     let p = ui.painter();

@@ -112,14 +112,11 @@ pub(super) fn lane(
         painter.rect(
             card,
             CornerRadius::same(4),
-            if resp.hovered() {
-                theme::ink(t, theme::INK_08)
-            } else {
-                theme::ink(t, theme::INK_05)
-            },
+            theme::ink(t, theme::INK_05),
             theme::ink_line(t),
             egui::StrokeKind::Inside,
         );
+        widgets::state_layer(&painter, t, &resp, card, CornerRadius::same(4));
         let th_h = card.height() - 8.0;
         let th_w = (th_h * ratio).min(card.width() - 8.0);
         let mut text_left = card.left() + 6.0;

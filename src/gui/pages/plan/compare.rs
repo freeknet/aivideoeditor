@@ -1031,13 +1031,14 @@ fn diff_row(
             CornerRadius::same(theme::RADIUS_MD),
             theme::selected_fill(t),
         );
-    } else if resp.hovered() {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(theme::RADIUS_MD),
-            theme::ink_hover(t),
-        );
     }
+    widgets::state_layer(
+        painter,
+        t,
+        &resp,
+        rect,
+        CornerRadius::same(theme::RADIUS_MD),
+    );
     let top = rect.top() + theme::SPACE_SM;
     let kind = ch.kind.color(t);
     let badge = ui.painter().layout_no_wrap(

@@ -266,6 +266,8 @@ fn theme_card(
         super::theme::font(12.0),
         super::theme::rgb(candidate.text),
     );
+    // In the candidate's own ink, so the layer reads on its colours.
+    widgets::state_layer(painter, candidate, &response, rect, radius);
     let stroke = active
         .border
         .lerp(active.border_strong, lift)

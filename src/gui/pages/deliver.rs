@@ -788,15 +788,11 @@ fn cell_chip(ui: &mut egui::Ui, theme: &crate::theme::Palette, state: &mut State
         egui::Sense::click(),
     );
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, on, &stem));
-    let lift = widgets::hover_t(ui, response.id, response.hovered());
     let painter = ui.painter();
     let fill = if on {
         theme::selected_fill(theme)
     } else {
-        theme::ink(
-            theme,
-            egui::lerp(f32::from(theme::INK_03)..=f32::from(theme::INK_08), lift).round() as u8,
-        )
+        theme::ink(theme, theme::INK_03)
     };
     painter.rect(
         rect,
@@ -804,6 +800,13 @@ fn cell_chip(ui: &mut egui::Ui, theme: &crate::theme::Palette, state: &mut State
         fill,
         theme::ink_line(theme),
         egui::StrokeKind::Inside,
+    );
+    widgets::state_layer(
+        painter,
+        theme,
+        &response,
+        rect,
+        egui::CornerRadius::same(theme::RADIUS),
     );
     let mut x = rect.left() + theme::SPACE_SM;
     let tick = egui::Rect::from_min_size(

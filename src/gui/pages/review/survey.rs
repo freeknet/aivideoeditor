@@ -190,13 +190,13 @@ fn tile(
         Sense::click(),
     );
     let painter = ui.painter_at(rect.expand(SPACE_XS + 2.0));
-    if response.hovered() {
-        painter.rect_filled(
-            rect.expand(SPACE_XS),
-            CornerRadius::same(theme::RADIUS),
-            theme::ink(theme, theme::INK_HOVER),
-        );
-    }
+    crate::gui::ui::widgets::state_layer(
+        &painter,
+        theme,
+        &response,
+        rect.expand(SPACE_XS),
+        CornerRadius::same(theme::RADIUS),
+    );
     painter.rect_filled(thumb, radius, theme::rgb(theme.raised));
     let Some(s) = super::segment(paint.night, id) else {
         return;

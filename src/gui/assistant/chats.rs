@@ -990,7 +990,6 @@ fn chat_tab(
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, &meta.title));
     // The tab cuts a long title short; the tooltip gives it whole.
     let response = response.hint(format!("{} · middle-click to close", meta.title));
-    let lift = widgets::hover_t(ui, response.id, response.hovered());
     let radius = CornerRadius::same(4);
     if active {
         ui.painter()
@@ -1001,13 +1000,8 @@ fn chat_tab(
             Stroke::new(1.0, theme::selected_row(theme)),
             egui::StrokeKind::Inside,
         );
-    } else if lift > 0.0 {
-        ui.painter().rect_filled(
-            rect,
-            radius,
-            theme::rgb(theme.raised).gamma_multiply(0.6 * lift),
-        );
     }
+    widgets::state_layer(ui.painter(), theme, &response, rect, radius);
     let mut x = rect.left() + 8.0;
     if streaming {
         let spin = Rect::from_center_size(egui::pos2(x + 5.0, rect.center().y), Vec2::splat(10.0));

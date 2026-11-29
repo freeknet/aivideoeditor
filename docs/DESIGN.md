@@ -40,7 +40,8 @@ specs (they win over `05-selects-ui.md` §8 where the two differ).
    a short title, one sentence, the action that fills it), not a paragraph.
 5. **Selection is a neutral fill, not a colour.** Selected tabs, toggles and
    items use `theme::selected_fill` (ink 12 %); a selected list row uses
-   `theme::selected_row` (`#525252`); hover is ink 8 %. **Lime (`key`) is
+   `theme::selected_row` (`#525252`); hover is Material's state layer, ink
+   8 % (`widgets::state_layer`), never a fill of your own. **Lime (`key`) is
    only for** mentions, the focused selection's outline, the active
    playhead, switches, unread dots, and the one key button of a view.
 6. **Colours from the palette and the helpers only.** No `Color32::from_rgb`
@@ -183,6 +184,8 @@ for a page). Never call egui's `animate_*` yourself.
 
 | Need | Use |
 |---|---|
+| the hover, focus and press fill of a surface ave paints itself (a card, a row, a tile, a header or transport button) | `widgets::state_layer(painter, theme, &response, rect, radius)`: Material's state layer, fading on the library's timings, and a ripple from the press point, as egui-material3's own buttons, chips and list rows do. Paint it after the surface's fill. `state_layer_in` when controls laid over the surface take the pointer from it |
+| the same on a drag target, or on part of a larger surface (a timeline clip) | `widgets::hover_layer(painter, theme, id, rect, radius, state)`: the layer without the ripple. Nothing that is being dragged ripples, and neither does the video canvas |
 | a hover or a state that eases | `widgets::hover_t`, `widgets::fade`, `motion::toggle` |
 | a number that settles | `widgets::level`, `motion::value` |
 | a view the app scrolls for you (it glides; the user's own scroll does not) | `motion::glide(ctx, id, target, seconds)`, with 0 s when the user drives it |
@@ -191,8 +194,9 @@ for a page). Never call egui's `animate_*` yourself.
 
 **Reduce motion** (Settings, starting from Windows' Animation effects) is
 egui-material3's per-context flag (`MaterialTheme::set_reduce_motion`):
-every helper above lands at once, the library's menus, tooltips and
-elevation stop easing, and egui's `animation_time` and scroll animation go
+every helper above lands at once, state layers land at once and no
+ripple is drawn (a press shows as a layer), the library's menus, tooltips,
+elevation and slider handles stop easing, and egui's `animation_time` and scroll animation go
 to zero. Keep motion short and quiet, and never put it on video playback:
 the timeline pages along with a playing clip rather than gliding.
 

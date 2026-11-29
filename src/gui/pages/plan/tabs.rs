@@ -367,21 +367,29 @@ pub(super) fn strip(
         let close_resp = widgets::tip(close_resp, t, "Close the tab (the cut is kept)", "");
         let hovered = resp.hovered() || close_resp.hovered();
         let p = ui.painter();
-        let fill = if tab.current {
-            Some(theme::selected_fill(t))
-        } else if hovered {
-            Some(theme::rgb(t.raised))
-        } else {
-            None
-        };
-        if let Some(fill) = fill {
-            p.rect_filled(rect, CornerRadius::same(theme::RADIUS_MD), fill);
+        if tab.current {
+            p.rect_filled(
+                rect,
+                CornerRadius::same(theme::RADIUS_MD),
+                theme::selected_fill(t),
+            );
         }
+        // The close cross takes the pointer from the tab; the tab stays lit.
+        let layer = egui_material3::tokens::InteractionState {
+            hovered,
+            ..egui_material3::tokens::InteractionState::from_response(&resp)
+        };
+        widgets::state_layer_in(
+            p,
+            t,
+            &resp,
+            rect,
+            CornerRadius::same(theme::RADIUS_MD),
+            layer,
+        );
         let ink = theme::rgb(if tab.current { t.text } else { t.text_muted });
         // The close cross: always there, 30 % until the pointer is on it.
-        if close_resp.hovered() {
-            p.rect_filled(close_rect, CornerRadius::same(4), theme::ink_hover(t));
-        }
+        widgets::state_layer(p, t, &close_resp, close_rect, CornerRadius::same(4));
         icons::paint(
             p,
             close_rect,
@@ -521,13 +529,20 @@ pub(super) fn strip(
         egui::WidgetInfo::labeled(egui::Role::Button, true, "New cut, or reopen one")
     });
     let open_menu = widgets::menu_is_open(ui.ctx(), widgets::menu_id(&plus));
-    if plus.hovered() || open_menu {
+    if open_menu {
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(theme::RADIUS_MD),
             theme::ink(t, theme::INK_10),
         );
     }
+    widgets::state_layer(
+        ui.painter(),
+        t,
+        &plus,
+        rect,
+        CornerRadius::same(theme::RADIUS_MD),
+    );
     icons::paint(
         ui.painter(),
         rect,

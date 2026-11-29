@@ -236,18 +236,20 @@ fn face(
     response
         .widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, ui.is_enabled(), on, label));
     let lift = widgets::hover_t(ui, response.id, response.hovered());
-    let alpha = if on {
-        f32::from(theme::INK_12)
-    } else {
-        f32::from(theme::INK_10) * lift
-    };
-    if alpha > 0.0 {
+    if on {
         ui.painter().rect_filled(
             rect,
             CornerRadius::same(theme::RADIUS_MD),
-            theme::ink(theme, alpha.round() as u8),
+            theme::ink(theme, theme::INK_12),
         );
     }
+    widgets::state_layer(
+        ui.painter(),
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS_MD),
+    );
     icons::paint(
         ui.painter(),
         rect,
@@ -273,13 +275,13 @@ fn speed(ui: &mut Ui, theme: &Palette, p: &mut Player) {
         egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Speed {text}"))
     });
     let lift = widgets::hover_t(ui, response.id, response.hovered());
-    if lift > 0.0 {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(theme::RADIUS_MD),
-            theme::ink(theme, (f32::from(theme::INK_10) * lift).round() as u8),
-        );
-    }
+    widgets::state_layer(
+        ui.painter(),
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS_MD),
+    );
     let shuttling = text != "1x";
     let rest = if shuttling {
         theme.text

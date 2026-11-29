@@ -1034,6 +1034,13 @@ fn bar(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui, views: Vec<V
                 border,
                 egui::StrokeKind::Inside,
             );
+            widgets::state_layer(
+                painter,
+                theme,
+                &response,
+                rect,
+                egui::CornerRadius::same(theme::RADIUS_LG),
+            );
             let pad = theme::SPACE_MD;
             let x = rect.left() + pad;
             let number =

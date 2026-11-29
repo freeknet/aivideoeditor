@@ -309,7 +309,7 @@ fn template_pill(
     let fill = if chosen {
         theme::selected_fill(theme)
     } else {
-        theme::rgb(theme.raised).gamma_multiply(lift)
+        egui::Color32::TRANSPARENT
     };
     // `tone-700`, the accent fill's colour, warming to `tone-500`.
     let border = theme::rgb(
@@ -331,6 +331,7 @@ fn template_pill(
     } else {
         widgets::blend(theme.text_muted, theme.text, lift)
     };
+    widgets::state_layer(painter, theme, &response, rect, radius);
     painter.galley(rect.center() - galley.size() / 2.0, galley, ink);
     widgets::focus_ring(ui, theme, &response);
     response
@@ -349,14 +350,19 @@ fn drop_zone(ctx: &PageCtx<'_>, ui: &mut egui::Ui, hovering: bool) -> bool {
     });
     let lift = widgets::hover_t(ui, response.id, response.hovered() || hovering);
     let painter = ui.painter();
-    painter.rect_filled(
+    let radius = egui::CornerRadius::same(theme::RADIUS_XL);
+    painter.rect_filled(rect, radius, theme::ink(theme, theme::INK_03));
+    // A folder dragged over it lifts it as the pointer does; it is a drop
+    // target then, so no ripple.
+    widgets::hover_layer(
+        painter,
+        theme,
+        response.id.with("drop"),
         rect,
-        egui::CornerRadius::same(theme::RADIUS_XL),
-        theme::ink(
-            theme,
-            (f32::from(theme::INK_03) * (1.0 + lift)).round() as u8,
-        ),
+        radius,
+        widgets::hovered_state(hovering),
     );
+    widgets::state_layer(painter, theme, &response, rect, radius);
     let border = theme::ink(
         theme,
         egui::lerp(

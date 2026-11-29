@@ -1065,6 +1065,16 @@ fn video(state: &mut State, s: &Shown<'_>, io: &mut Io<'_>, ui: &mut Ui, lay: &L
             );
         }
         paint_clip_border(&v1_paint, block, label);
+        // The hovered clip lifts as a list row does. Clips are dragged, so
+        // a press shows no ripple.
+        widgets::hover_layer(
+            &v1_paint,
+            t,
+            id.with(("clip-layer", k)),
+            block,
+            CornerRadius::same(CLIP_RADIUS),
+            widgets::hovered_state(hover_hit == Hit::Shot(k) && state.drag.is_none()),
+        );
         if s.issues.contains_key(&k) {
             bad_band(&v1_paint, block, t);
         }
@@ -1878,9 +1888,7 @@ fn toggle(
     let resp = ui.interact(rect, id, Sense::click());
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, tip));
     let painter = ui.painter();
-    if resp.hovered() {
-        painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), theme::ink_hover(t));
-    }
+    widgets::state_layer(painter, t, &resp, rect, CornerRadius::same(theme::RADIUS));
     let ink = if resp.hovered() {
         theme::rgb(t.text)
     } else {
@@ -2025,9 +2033,7 @@ fn scroll_strip(
         x += ZOOM_BUTTON + theme::SPACE_XS;
         let resp = ui.interact(rect, id.with(label), Sense::click());
         resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-        if resp.hovered() {
-            painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), theme::ink_hover(t));
-        }
+        widgets::state_layer(painter, t, &resp, rect, CornerRadius::same(theme::RADIUS));
         let ink = if resp.hovered() {
             theme::rgb(t.text)
         } else {
@@ -2117,13 +2123,14 @@ fn island(state: &mut State, s: &Shown<'_>, ui: &mut Ui, rect: Rect, lay: &Layou
         let resp = ui.interact(r, id.with(("tool", k)), Sense::click());
         let on = state.tool == tool;
         resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
-        if on || resp.hovered() {
+        if on {
             painter.rect_filled(
                 r,
                 CornerRadius::same(theme::RADIUS_MD),
                 theme::ink(t, theme::INK_10),
             );
         }
+        widgets::state_layer(painter, t, &resp, r, CornerRadius::same(theme::RADIUS_MD));
         icons::paint(painter, r, glyph, icons::SIZE, theme::rgb(t.text));
         if widgets::tip(resp, t, label, &keys).clicked() {
             state.tool = tool;

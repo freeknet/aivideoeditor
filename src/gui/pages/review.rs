@@ -1386,14 +1386,20 @@ fn chips(ui: &mut egui::Ui, theme: &Palette, query: &Query, dos: &mut Vec<Do>) {
             let (rect, resp) = ui.allocate_exact_size(size, egui::Sense::click());
             let label = format!("Remove {}", c.label());
             resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
-            let fill = match (c.negate, resp.hovered()) {
-                (true, false) => theme::translucent(theme.danger, 38),
-                (true, true) => theme::translucent(theme.danger, 64),
-                (false, false) => theme::ink(theme, theme::INK_08),
-                (false, true) => theme::ink(theme, theme::INK_12),
+            let fill = if c.negate {
+                theme::translucent(theme.danger, 38)
+            } else {
+                theme::ink(theme, theme::INK_08)
             };
             ui.painter()
                 .rect_filled(rect, egui::CornerRadius::same(theme::RADIUS), fill);
+            widgets::state_layer(
+                ui.painter(),
+                theme,
+                &resp,
+                rect,
+                egui::CornerRadius::same(theme::RADIUS),
+            );
             let ink = theme::rgb(theme.text);
             ui.painter().galley(
                 egui::pos2(

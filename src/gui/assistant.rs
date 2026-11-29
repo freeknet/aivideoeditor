@@ -2413,13 +2413,13 @@ fn option_row(
             Stroke::new(1.0, theme::rgb(theme.raised)),
         );
     }
-    if lift > 0.0 {
-        painter.rect_filled(
-            rect.shrink(1.0),
-            CornerRadius::same(theme::RADIUS),
-            theme::rgb(theme.raised).gamma_multiply(0.6 * lift),
-        );
-    }
+    widgets::state_layer(
+        painter,
+        theme,
+        &response,
+        rect.shrink(1.0),
+        CornerRadius::same(theme::RADIUS),
+    );
     let circle = Rect::from_center_size(
         egui::pos2(rect.left() + SPACE_MD - 2.0 + 10.0, rect.top() + 18.0),
         Vec2::splat(20.0),
@@ -2636,13 +2636,13 @@ fn comments(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::Role::Button, true, c.note.as_str())
                 });
-                if response.hovered() {
-                    ui.painter().rect_filled(
-                        rect,
-                        CornerRadius::same(theme::RADIUS),
-                        theme::ink(theme, theme::INK_05),
-                    );
-                }
+                widgets::state_layer(
+                    ui.painter(),
+                    theme,
+                    &response,
+                    rect,
+                    CornerRadius::same(theme::RADIUS),
+                );
                 if response.hint("Play the cut from here").clicked() {
                     seek = Some(c.time);
                 }

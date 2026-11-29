@@ -344,13 +344,20 @@ pub(super) fn header(ui: &mut egui::Ui, paint: &Paint<'_>, act: &Act, rect: Rect
     let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &label));
     let painter = ui.painter_at(rect);
-    if ui.rect_contains_pointer(rect) {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(theme::RADIUS_MD),
-            theme::ink(theme, theme::INK_HOVER),
-        );
-    }
+    // The filter button at the end takes the pointer from the header, but
+    // the header stays lit under it.
+    let state = egui_material3::tokens::InteractionState {
+        hovered: ui.rect_contains_pointer(rect),
+        ..egui_material3::tokens::InteractionState::from_response(&response)
+    };
+    widgets::state_layer_in(
+        &painter,
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS_MD),
+        state,
+    );
     let cy = rect.center().y;
     let mut x = rect.left() + SPACE_XS;
     let chevron = if act.folded {

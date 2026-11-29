@@ -557,7 +557,6 @@ fn stage_chip(
             "",
         );
     }
-    let hover = widgets::hover_t(ui, response.id, response.hovered());
     let painter = ui.painter();
     if matches!(mark, Mark::Here | Mark::Busy) {
         painter.rect_filled(
@@ -565,13 +564,14 @@ fn stage_chip(
             egui::CornerRadius::same(theme::RADIUS_MD),
             theme::selected_fill(theme),
         );
-    } else if hover > 0.0 {
-        painter.rect_filled(
-            rect,
-            egui::CornerRadius::same(theme::RADIUS_MD),
-            theme::ink(theme, theme::INK_03),
-        );
     }
+    widgets::state_layer(
+        painter,
+        theme,
+        &response,
+        rect,
+        egui::CornerRadius::same(theme::RADIUS_MD),
+    );
     let dot = egui::Rect::from_min_size(
         egui::pos2(rect.left() + pad, rect.center().y - icons::SMALL / 2.0),
         egui::Vec2::splat(icons::SMALL),

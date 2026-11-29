@@ -68,6 +68,81 @@ pub fn arrival(ctx: &egui::Context, id: egui::Id, key: egui::Id) -> f32 {
     super::motion::arrival(ctx, id, key)
 }
 
+/// Material's state layer on a clickable surface ave paints itself (a
+/// card, a row, a tile, a header button): hover, focus and press fade in
+/// the theme's ink on the library's own timings, and a press ripples out
+/// from the pointer, as on egui-material3's buttons and list rows. Under
+/// Reduce motion the layer lands at once and a press shows as a layer, with
+/// no ripple. Paint it after the surface's fill and before its content.
+///
+/// A surface that is being dragged starts no ripple (one already running
+/// fades out), so dragging a card never trails a ripple behind it.
+pub fn state_layer(
+    painter: &egui::Painter,
+    theme: &Palette,
+    response: &Response,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+) {
+    let state = egui_material3::tokens::InteractionState::from_response(response);
+    state_layer_in(painter, theme, response, rect, radius, state);
+}
+
+/// [`state_layer`] for `state` rather than the one `response` reports: a
+/// surface whose hover covers controls laid over it (a header with a
+/// button at its end), which take the pointer from it.
+pub fn state_layer_in(
+    painter: &egui::Painter,
+    theme: &Palette,
+    response: &Response,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+    mut state: egui_material3::tokens::InteractionState,
+) {
+    if response.dragged() {
+        state.pressed = false;
+    }
+    egui_material3::paint::paint_state_layer_with_ripple(
+        painter,
+        response,
+        rect,
+        radius,
+        theme::rgb(theme.text),
+        state,
+    );
+}
+
+/// [`state_layer`] without the ripple, for the surface `id` in `state`: a
+/// drag target, or a part of a larger surface that has no response of its
+/// own (a timeline clip). The layer still fades, and lands at once under
+/// Reduce motion.
+pub fn hover_layer(
+    painter: &egui::Painter,
+    theme: &Palette,
+    id: egui::Id,
+    rect: Rect,
+    radius: impl Into<CornerRadius>,
+    state: egui_material3::tokens::InteractionState,
+) {
+    egui_material3::paint::paint_state_layer_animated(
+        painter,
+        id,
+        rect,
+        radius,
+        theme::rgb(theme.text),
+        state,
+    );
+}
+
+/// Only the pointer being over a surface, as a state for [`hover_layer`].
+#[must_use]
+pub fn hovered_state(hovered: bool) -> egui_material3::tokens::InteractionState {
+    egui_material3::tokens::InteractionState {
+        hovered,
+        ..Default::default()
+    }
+}
+
 /// Blends two palette colours by `t` and converts for painting.
 #[must_use]
 pub fn blend(rest: Rgb, lifted: Rgb, t: f32) -> Color32 {
@@ -100,11 +175,16 @@ pub fn nav_item(ui: &mut Ui, theme: &Palette, label: &str, active: bool, compact
 
     // From the surface the sidebar sits on, so an idle item is invisible.
     let under = theme::current_surface(ui.ctx());
-    let fill = Rgb::new(under.r(), under.g(), under.b())
-        .lerp(theme.hover, lift * 0.8)
-        .lerp(theme.selection, selected);
+    let fill = Rgb::new(under.r(), under.g(), under.b()).lerp(theme.selection, selected);
     let painter = ui.painter();
     painter.rect_filled(rect, CornerRadius::same(theme::RADIUS), theme::rgb(fill));
+    state_layer(
+        painter,
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS),
+    );
     if selected > 0.0 {
         let bar = Rect::from_min_size(
             rect.left_top() + Vec2::new(0.0, SPACE_SM),
@@ -149,7 +229,7 @@ pub fn toggle_button(ui: &mut Ui, theme: &Palette, label: &str, on: bool) -> Slo
     let response = response.hint(label);
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, on, label));
     let lift = hover_t(ui, response.id, response.hovered());
-    paint_ghost(ui, theme, rect, on, lift, theme::RADIUS_MD);
+    paint_ghost(ui, theme, rect, on, &response, theme::RADIUS_MD);
     focus_ring(ui, theme, &response);
     let rest = if on { theme.text } else { theme.text_muted };
     Slot {
@@ -159,26 +239,18 @@ pub fn toggle_button(ui: &mut Ui, theme: &Palette, label: &str, on: bool) -> Slo
     }
 }
 
-/// A header control's fill: the selected fill (ink 12 %) when on, fading
-/// in to `hover` (an ink alpha) under the pointer.
-fn paint_ghost(ui: &Ui, theme: &Palette, rect: Rect, on: bool, lift: f32, radius: u8) {
-    paint_fill(ui, theme, rect, on, lift, radius, theme::INK_12);
-}
-
-/// [`paint_ghost`] with the hover alpha given.
-fn paint_fill(ui: &Ui, theme: &Palette, rect: Rect, on: bool, lift: f32, radius: u8, hover: u8) {
-    let alpha = if on {
-        f32::from(theme::INK_12).max(f32::from(hover) * lift)
-    } else {
-        f32::from(hover) * lift
-    };
-    if alpha > 0.0 {
-        ui.painter().rect_filled(
+/// A header control's fill: the selected fill (ink 12 %) when on, and
+/// Material's state layer over it (see [`state_layer`]).
+fn paint_ghost(ui: &Ui, theme: &Palette, rect: Rect, on: bool, response: &Response, radius: u8) {
+    let painter = ui.painter();
+    if on {
+        painter.rect_filled(
             rect,
             CornerRadius::same(radius),
-            theme::ink(theme, alpha.round() as u8),
+            theme::ink(theme, theme::INK_12),
         );
     }
+    state_layer(painter, theme, response, rect, CornerRadius::same(radius));
 }
 
 /// A tab pill, as the titles in Selects' panel headers are: 28 px, 12 px
@@ -197,7 +269,7 @@ pub fn tab(ui: &mut Ui, theme: &Palette, label: &str, open: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, open, label));
     let lift = hover_t(ui, response.id, response.hovered());
-    paint_fill(ui, theme, rect, open, lift, theme::RADIUS, theme::INK_08);
+    paint_ghost(ui, theme, rect, open, &response, theme::RADIUS);
     let ink = if open {
         theme::rgb(theme.text)
     } else {
@@ -229,13 +301,7 @@ pub fn rail(ui: &mut Ui, theme: &Palette, label: &str, hint: &str, side: RailSid
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     let lift = hover_t(ui, response.id, response.hovered());
     let painter = ui.painter();
-    if lift > 0.0 {
-        painter.rect_filled(
-            rect,
-            CornerRadius::ZERO,
-            theme::translucent(theme.text, (f32::from(theme::INK_HOVER) * lift) as u8),
-        );
-    }
+    state_layer(painter, theme, &response, rect, CornerRadius::ZERO);
     let ink = blend(theme.text_muted, theme.text, lift);
     let galley = painter.layout_no_wrap(
         label.to_owned(),
@@ -994,7 +1060,7 @@ pub fn dropdown_button(
         ui.allocate_exact_size(Vec2::new(width, theme::CONTROL_HEIGHT), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, tooltip));
     let lift = hover_t(ui, response.id, response.hovered());
-    paint_ghost(ui, theme, rect, open, lift, theme::RADIUS_MD);
+    paint_ghost(ui, theme, rect, open, &response, theme::RADIUS_MD);
     let ink = if open {
         theme::rgb(theme.text)
     } else {
@@ -1104,7 +1170,6 @@ pub fn glass_button(
     let id = ui.scope_id().with(("glass", label));
     let response = ui.interact(rect, id, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
-    let lift = hover_t(ui, id, response.hovered());
     let painter = ui.painter();
     painter.rect(
         rect,
@@ -1113,13 +1178,13 @@ pub fn glass_button(
         theme::ink_line(theme),
         egui::StrokeKind::Inside,
     );
-    if lift > 0.0 {
-        painter.rect_filled(
-            rect,
-            CornerRadius::same(theme::RADIUS_ISLAND),
-            theme::ink(theme, (f32::from(theme::INK_10) * lift).round() as u8),
-        );
-    }
+    state_layer(
+        painter,
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS_ISLAND),
+    );
     let inner = rect.shrink2(Vec2::new(SPACE_SM + 2.0, 0.0));
     let (icon_x, text_x) = match side {
         IconSide::Leading => (inner.left(), inner.left() + icons::SIZE + SPACE_SM),
@@ -1760,12 +1825,12 @@ pub fn menu_item(
     let lift = hover_t(ui, response.id, response.hovered());
     // Material's menu item: an on-surface state layer (8 % hovered, 10 %
     // pressed or focused) and the label in label-large.
-    egui_material3::paint::paint_state_layer(
+    state_layer(
         ui.painter(),
+        theme,
+        &response,
         rect,
         CornerRadius::same(theme::RADIUS),
-        theme::rgb(theme.text),
-        egui_material3::tokens::InteractionState::from_response(&response),
     );
     let painter = ui.painter();
     let mut x = rect.left() + SPACE_MD;

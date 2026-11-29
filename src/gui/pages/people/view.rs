@@ -130,7 +130,6 @@ pub(super) fn card(
         return response;
     }
     let painter = ui.painter_at(rect.expand(SPACE_XS + 2.0));
-    let hovered = response.hovered() && !drop_hover;
     if drop_hover {
         painter.rect(
             rect.expand(SPACE_XS),
@@ -139,11 +138,13 @@ pub(super) fn card(
             Stroke::new(1.0, theme::rgb(palette.accent)),
             egui::StrokeKind::Inside,
         );
-    } else if hovered {
-        painter.rect_filled(
+    } else {
+        widgets::state_layer(
+            &painter,
+            palette,
+            &response,
             rect.expand(SPACE_XS),
             CornerRadius::same(theme::RADIUS),
-            theme::ink(palette, theme::INK_HOVER),
         );
     }
 
@@ -462,13 +463,15 @@ pub(super) fn clip_header(ui: &mut Ui, palette: &Palette, label: &str) -> egui::
     let width = ui.available_width();
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, theme::COMPACT_HEIGHT), Sense::click_and_drag());
-    if response.hovered() {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(theme::RADIUS),
-            theme::ink(palette, theme::INK_HOVER),
-        );
-    }
+    // A drag handle: the layer shows hover and drag, and no ripple.
+    widgets::hover_layer(
+        ui.painter(),
+        palette,
+        response.id,
+        rect,
+        CornerRadius::same(theme::RADIUS),
+        egui_material3::tokens::InteractionState::from_response(&response),
+    );
     ui.painter().text(
         rect.left_center() + vec2(SPACE_XS + 2.0, 0.0),
         Align2::LEFT_CENTER,

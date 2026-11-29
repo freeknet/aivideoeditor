@@ -1525,13 +1525,20 @@ fn text_menu_button(
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), text));
     let painter = ui.painter();
     let open = widgets::menu_is_open(ui.ctx(), widgets::menu_id(&resp));
-    if resp.hovered() || open {
+    if open {
         painter.rect_filled(
             rect,
             egui::CornerRadius::same(theme::RADIUS_MD),
             theme::ink_hover(t),
         );
     }
+    widgets::state_layer(
+        painter,
+        t,
+        &resp,
+        rect,
+        egui::CornerRadius::same(theme::RADIUS_MD),
+    );
     let ink = if resp.hovered() || open {
         theme::rgb(t.text)
     } else {

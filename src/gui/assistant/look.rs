@@ -119,6 +119,13 @@ pub(super) fn mode_switch<T: PartialEq + Copy>(
                 theme::selected_fill(theme),
             );
         }
+        widgets::state_layer(
+            ui.painter(),
+            theme,
+            &response,
+            rect,
+            CornerRadius::same(theme::RADIUS),
+        );
         let ink = if on {
             theme::rgb(theme.text)
         } else {
@@ -462,13 +469,11 @@ pub(super) fn picker(
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ComboBox, true, name));
     let lift = widgets::hover_t(ui, response.id, response.hovered() || open);
-    if lift > 0.0 {
-        ui.painter().rect_filled(
-            rect,
-            CornerRadius::same(4),
-            theme::rgb(theme.raised).gamma_multiply(lift),
-        );
+    if open {
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(4), theme::rgb(theme.raised));
     }
+    widgets::state_layer(ui.painter(), theme, &response, rect, CornerRadius::same(4));
     let ink = widgets::blend(theme.text_muted, theme.text, lift);
     let x = rect.left() + theme::SPACE_MD - 2.0;
     let text_h = galley.size().y;
@@ -523,6 +528,13 @@ pub(super) fn completion_row(
             theme::accent_fill(theme),
         );
     }
+    widgets::state_layer(
+        painter,
+        theme,
+        &response,
+        rect,
+        CornerRadius::same(theme::RADIUS),
+    );
     let slot = Rect::from_min_size(
         egui::pos2(rect.left() + SPACE_SM, rect.center().y - icons::SIZE / 2.0),
         Vec2::splat(icons::SIZE),

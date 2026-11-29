@@ -288,14 +288,15 @@ fn card(
     let thumb = Rect::from_min_size(rect.min, vec2(rect.width(), thumb_h));
     let radius = CornerRadius::same(theme::RADIUS_XS);
 
-    // Hover: an ink wash under the whole card.
-    if hovered {
-        painter.rect_filled(
-            rect.expand(OUTLINE_ROOM),
-            CornerRadius::same(theme::RADIUS),
-            theme::ink(theme, theme::INK_HOVER),
-        );
-    }
+    // Material's state layer under the whole card: hover, and a ripple
+    // where it is pressed.
+    crate::gui::ui::widgets::state_layer(
+        &painter,
+        theme,
+        &response,
+        rect.expand(OUTLINE_ROOM),
+        CornerRadius::same(theme::RADIUS),
+    );
 
     // A closed stack shows the cards behind it.
     if let Stack::Top { open: false, .. } = item.stack {
