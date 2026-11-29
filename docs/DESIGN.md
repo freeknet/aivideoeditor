@@ -174,6 +174,28 @@ should lay digits out in fixed cells (or use `theme::mono`).
 | `RADIUS_ISLAND` | 12 | glass islands and buttons |
 | `RADIUS_XL` | 14 | the composer, option cards (`rounded-xl`) |
 
+### Motion
+
+Every animation goes through `gui::ui::motion` (durations in
+`crate::motion`: `INSTANT` 0.12 s for a hover, `QUICK` 0.18 s for a
+disclosure, `SETTLE` 0.35 s for a value finding its level, `ENTER` 0.22 s
+for a page). Never call egui's `animate_*` yourself.
+
+| Need | Use |
+|---|---|
+| a hover or a state that eases | `widgets::hover_t`, `widgets::fade`, `motion::toggle` |
+| a number that settles | `widgets::level`, `motion::value` |
+| a view the app scrolls for you (it glides; the user's own scroll does not) | `motion::glide(ctx, id, target, seconds)`, with 0 s when the user drives it |
+| something that fades in when shown again (an unfolded panel) | `ui.multiply_opacity(motion::appearing(ctx, id))` |
+| a page or tab change | `ui.multiply_opacity(motion::arrival(ctx, id, key))` |
+
+**Reduce motion** (Settings, starting from Windows' Animation effects) is
+egui-material3's per-context flag (`MaterialTheme::set_reduce_motion`):
+every helper above lands at once, the library's menus, tooltips and
+elevation stop easing, and egui's `animation_time` and scroll animation go
+to zero. Keep motion short and quiet, and never put it on video playback:
+the timeline pages along with a playing clip rather than gliding.
+
 ## The shell (what the workspace already does)
 
 - **Panels touch**: one 1 px white-10 % separator between neighbours, no
