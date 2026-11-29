@@ -464,6 +464,7 @@ fn toolbar(
     };
     let running = job_running(ctx, state);
     let mut analyse = false;
+    let mut sheet = false;
     let gestures = format!(
         "Drag bars to select them; drag a bar number to move the downbeat.\n\
          {} / {}  downbeat a beat earlier / later\n\
@@ -505,7 +506,19 @@ fn toolbar(
             }
         },
         |ui, (state, edits)| {
-            widgets::icon_btn(ui, palette, icons::KEYBOARD, &gestures, "");
+            // The keys are listed in its tooltip; a click (or Enter) opens
+            // the shortcut sheet, which the keyboard can read.
+            if widgets::help_btn(
+                ui,
+                palette,
+                icons::KEYBOARD,
+                "Music keys and gestures",
+                &gestures,
+            )
+            .clicked()
+            {
+                sheet = true;
+            }
             let label = if running {
                 "Analysing…"
             } else {
@@ -548,6 +561,9 @@ fn toolbar(
             }
         },
     );
+    if sheet {
+        ctx.actions.push(crate::gui::app::Action::ToggleShortcuts);
+    }
     // No music has no file to re-analyse.
     if analyse && !map.no_music() {
         state.job = Some(ctx.jobs.spawn(

@@ -127,10 +127,15 @@ pub(super) fn overview(
     peaks: Option<&Peaks>,
 ) {
     let theme = ctx.theme;
+    // A pointer surface, not a Tab stop: the zoom keys move the view from
+    // the keyboard.
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), 58.0),
-        Sense::click_and_drag(),
+        Sense::CLICK | Sense::DRAG,
     );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Unknown, true, "Whole track overview")
+    });
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, CornerRadius::same(4), theme::rgb(theme.raised));
     let span = Span {
@@ -211,10 +216,14 @@ pub(super) fn zoomed(
     edits: &mut Vec<Edit>,
 ) {
     let theme = ctx.theme;
+    // A pointer surface, not a Tab stop: I / O mark bars at the playhead,
+    // D a drop, and the downbeat and grid keys move them, from the keyboard.
     let (rect, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), 190.0),
-        Sense::click_and_drag(),
+        Sense::CLICK | Sense::DRAG,
     );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, "Bars and beat grid"));
     let ruler = Rect::from_min_size(rect.min, Vec2::new(rect.width(), 18.0));
     let names = Rect::from_min_size(ruler.left_bottom(), Vec2::new(rect.width(), 15.0));
     let bands = Rect::from_min_size(names.left_bottom(), Vec2::new(rect.width(), 13.0));

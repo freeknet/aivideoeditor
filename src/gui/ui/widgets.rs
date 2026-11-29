@@ -447,7 +447,9 @@ pub fn switch(ui: &mut Ui, theme: &Palette, on: &mut bool, label: &str) -> Respo
     use egui_material3::switch::{DENSE_TOUCH_TARGET, DENSE_TRACK_HEIGHT, DENSE_TRACK_WIDTH};
     let width = ui.available_width();
     let height = theme::CONTROL_HEIGHT.max(DENSE_TRACK_HEIGHT + SPACE_SM);
-    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::click());
+    // The row takes the pointer (a click on the label toggles), not the
+    // keyboard: the switch itself is the one Tab stop.
+    let (rect, mut response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::CLICK);
     ui.painter().text(
         rect.left_center(),
         Align2::LEFT_CENTER,
@@ -476,8 +478,7 @@ pub fn switch(ui: &mut Ui, theme: &Palette, on: &mut bool, label: &str) -> Respo
     if switch.changed() {
         response.mark_changed();
     }
-    let value = *on;
-    response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Switch, enabled, value, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, enabled, label));
     let response = response | switch;
     super::hint::auto(&response, label);
     response
@@ -970,6 +971,49 @@ pub fn key_button(ui: &mut Ui, theme: &Palette, label: &str) -> Response {
 /// one of these or an [`icon_toggle`].
 pub fn icon_btn(ui: &mut Ui, theme: &Palette, glyph: char, label: &str, keys: &str) -> Response {
     material_icon_button(ui, theme, glyph, label, keys, None, theme::CONTROL_HEIGHT)
+}
+
+/// Gives `response` the name a screen reader says, in place of its visible
+/// label: for a control whose label repeats down a list ("Draft" on every
+/// row), so each says what it acts on.
+pub fn accessible_name(response: &Response, name: &str) {
+    if response.ctx.has_accesskit_node(response.id) {
+        response
+            .ctx
+            .accesskit_node_builder(response.id, |node| node.set_label(name));
+    }
+}
+
+/// An icon button whose tooltip is longer than its name: a help button
+/// whose tooltip lists several keys. Screen readers hear the short `name`,
+/// with `text` as its description, where [`icon_btn`] would read the whole
+/// text out as the button's name.
+pub fn help_btn(ui: &mut Ui, _theme: &Palette, glyph: char, name: &str, text: &str) -> Response {
+    use egui_material3::iconbutton::{IconButtonShape, IconButtonSize, MaterialIconButton};
+    let response = ui.add(
+        MaterialIconButton::standard(lucide(glyph))
+            .size(IconButtonSize::Custom(theme::CONTROL_HEIGHT))
+            .shape(IconButtonShape::Square)
+            .icon_size(icons::SIZE)
+            .min_touch_target(false)
+            .label(name)
+            .enabled(ui.is_enabled()),
+    );
+    if response.hovered() {
+        super::hint::set_for(&response, name, "");
+    }
+    if response.ctx.has_accesskit_node(response.id) {
+        response.ctx.accesskit_node_builder(response.id, |node| {
+            node.set_label(name);
+            node.set_description(text);
+        });
+    }
+    // Whether it showed changes nothing here: the response is returned
+    // either way.
+    let _ = egui_material3::MaterialTooltip::new(name).show_for_with(&response, |ui| {
+        ui.label(text);
+    });
+    response
 }
 
 /// An icon button that shows whether what it toggles is on: Material's

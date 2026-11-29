@@ -830,8 +830,14 @@ pub(super) fn title(ctx: &PageCtx<'_>, state: &mut State, ui: &mut Ui) {
             "{text}\nAbout {} · double-click to rename",
             meta.plan
         ));
+    // For the keyboard it is a button: Enter on it renames, as a
+    // double-click does (the pen beside it shows only under the pointer).
+    label.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::Role::Button, true, format!("Rename chat: {text}"))
+    });
     let pen = ui.rect_contains_pointer(label.rect.expand2(Vec2::new(28.0, 0.0)));
-    let mut start = label.double_clicked();
+    let keyboard = label.clicked() && !label.clicked_by(egui::PointerButton::Primary);
+    let mut start = label.double_clicked() || keyboard;
     if pen
         && widgets::icon_toggle_sized(ui, theme, icons::PEN, "Rename chat", "", false, 20.0)
             .clicked()

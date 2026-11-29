@@ -236,6 +236,44 @@ struct Card {
     refer: bool,
 }
 
+/// A card for screen readers: an option named by its segment, whether it
+/// is selected (egui would report a selected widget as toggled), and what
+/// it is, how long, and how it was marked as its description.
+fn describe_card(
+    response: &egui::Response,
+    s: &crate::index::Scored,
+    mark: &crate::search::marks::Mark,
+    selected: bool,
+) {
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::ListBoxOption, true, &s.id));
+    if !response.ctx.has_accesskit_node(response.id) {
+        return;
+    }
+    let verdict = match mark.verdict {
+        Some(crate::search::marks::Verdict::Pick) => ", picked",
+        Some(crate::search::marks::Verdict::Reject) => ", rejected",
+        None => "",
+    };
+    let rating = if mark.rating > 0 {
+        format!(", rated {}", mark.rating)
+    } else {
+        String::new()
+    };
+    let what = format!(
+        "{}, {:.1} s{verdict}{rating}",
+        if s.subject.is_empty() {
+            "shot"
+        } else {
+            s.subject.as_str()
+        },
+        (s.seg.end - s.seg.start).max(0.0)
+    );
+    response.ctx.accesskit_node_builder(response.id, |node| {
+        node.set_selected(selected);
+        node.set_description(what);
+    });
+}
+
 /// Paints one card into `rect`.
 fn card(
     ui: &mut egui::Ui,
@@ -261,11 +299,11 @@ fn card(
     };
     let id = egui::Id::unique(("review-card", &s.id));
     let response = ui.interact(rect, id, Sense::click());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &s.id));
     let selected = paint.selected.contains(&s.id);
     let focused = paint.cursor == Some(s.id.as_str());
     let hovered = response.hovered();
     let mark = paint.night.marks.get(&s.id);
+    describe_card(&response, s, &mark, selected);
     if hovered {
         let flags = if s.flags.is_empty() {
             String::new()

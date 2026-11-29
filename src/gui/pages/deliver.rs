@@ -660,6 +660,9 @@ fn matrix_row(
                         } else {
                             widgets::why_disabled(response, "Needs the shot log and the music map")
                         };
+                        // One "Draft" per deliverable: the screen reader
+                        // hears which.
+                        widgets::accessible_name(&response, &format!("{label} {}", d.id));
                         if response.clicked()
                             && let Some(p) = ctx.project.as_ref()
                         {
