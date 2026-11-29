@@ -820,7 +820,10 @@ pub(super) fn title(ctx: &PageCtx<'_>, state: &mut State, ui: &mut Ui) {
                 .selectable(false)
                 .sense(Sense::click()),
         )
-        .hint(format!("About {} · double-click to rename", meta.plan));
+        .hint(format!(
+            "{text}\nAbout {} · double-click to rename",
+            meta.plan
+        ));
     let pen = ui.rect_contains_pointer(label.rect.expand2(Vec2::new(28.0, 0.0)));
     let mut start = label.double_clicked();
     if pen
@@ -985,6 +988,8 @@ fn chat_tab(
     );
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     response.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, active, &meta.title));
+    // The tab cuts a long title short; the tooltip gives it whole.
+    let response = response.hint(format!("{} · middle-click to close", meta.title));
     let lift = widgets::hover_t(ui, response.id, response.hovered());
     let radius = CornerRadius::same(4);
     if active {
@@ -1028,6 +1033,7 @@ fn chat_tab(
         color.gamma_multiply(0.6)
     };
     icons::paint(ui.painter(), cross, icons::X, 10.0, ink);
+    let x_response = widgets::tip(x_response, theme, "Close this chat", "");
     let close = x_response.clicked() || response.middle_clicked();
     TabOut {
         open: response.clicked() && !close,

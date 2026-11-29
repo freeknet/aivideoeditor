@@ -782,7 +782,9 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) 
                     palette,
                     icons::TRIANGLE_ALERT,
                     "Could not read the cut",
-                    e,
+                    &format!(
+                        "{e}. Fix the file in the plans folder, or open another cut from the tabs above."
+                    ),
                     |_| {},
                 ),
                 (None, true) => widgets::empty_state(

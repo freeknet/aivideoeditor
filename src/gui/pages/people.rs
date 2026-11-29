@@ -493,7 +493,8 @@ fn grid(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, ops: &mut Vec<Op>
     }
     if shown.is_empty() {
         let mut clear = false;
-        widgets::empty_state(ui, ctx.theme, icons::SEARCH, "Nobody matches", "", |ui| {
+        let hint = "Try part of a name, or clear the search.";
+        widgets::empty_state(ui, ctx.theme, icons::SEARCH, "Nobody matches", hint, |ui| {
             clear = widgets::outline_button(ui, ctx.theme, "Clear search").clicked()
         });
         if clear {
@@ -690,7 +691,7 @@ fn detail(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, ops: &mut Vec<O
             ctx.theme,
             icons::USER,
             "No longer in the map",
-            "",
+            "They were renamed, merged or removed. Pick someone from the list.",
             |_| {},
         );
         return;
@@ -807,7 +808,7 @@ fn detail(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, ops: &mut Vec<O
             ctx.theme,
             icons::FILM,
             "No footage under this name",
-            "",
+            "Give them a clip range with the header's tag button (clip@from-to).",
             |_| {},
         );
         return;

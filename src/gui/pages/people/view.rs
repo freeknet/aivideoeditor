@@ -200,10 +200,13 @@ pub(super) fn card(
     } else {
         group.label().to_owned()
     };
+    let shown = elide(ui, &name, name_font.clone(), width - 4.0);
+    // A name cut short is given in full in the tooltip.
+    let cut = shown != name;
     painter.text(
         pos2(rect.left() + 2.0, y),
         Align2::LEFT_TOP,
-        elide(ui, &name, name_font.clone(), width - 4.0),
+        shown,
         name_font,
         if unassigned { muted } else { ink },
     );
@@ -222,10 +225,11 @@ pub(super) fn card(
         muted,
     );
     let props = props_line(group);
-    if props.is_empty() {
-        response
-    } else {
-        response.hint(props)
+    match (cut, props.is_empty()) {
+        (false, true) => response,
+        (false, false) => response.hint(props),
+        (true, true) => response.hint(name),
+        (true, false) => response.hint(format!("{name}\n{props}")),
     }
 }
 
