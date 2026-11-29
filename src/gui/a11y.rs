@@ -578,9 +578,17 @@ mod tests {
             Ok(app(h)?
                 .selection
                 .iter()
-                .filter_map(|r| match &r.target {
-                    crate::refs::Target::Shot { index, .. } => Some(*index),
-                    _ => None,
+                .filter_map(|r| {
+                    use crate::refs::Target;
+                    match &r.target {
+                        Target::Shot { index, .. } => Some(*index),
+                        Target::Segment { .. }
+                        | Target::Range { .. }
+                        | Target::Frame { .. }
+                        | Target::Bars { .. }
+                        | Target::Person { .. }
+                        | Target::Plan { .. } => None,
+                    }
                 })
                 .collect())
         };
