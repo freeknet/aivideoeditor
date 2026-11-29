@@ -291,14 +291,16 @@ fn keyboard(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if widgets::button(
+            let keys = super::keymap::command("shortcuts")
+                .map(|command| command.hint(app.keymap))
+                .unwrap_or_default();
+            let all = widgets::button(
                 ui,
                 &app.theme,
                 "Show all shortcuts",
                 widgets::Emphasis::Secondary,
-            )
-            .clicked()
-            {
+            );
+            if widgets::tip(all, &app.theme, "Show the keyboard shortcuts", &keys).clicked() {
                 actions.push(Action::CloseSettings);
                 actions.push(Action::ToggleShortcuts);
             }
@@ -315,12 +317,15 @@ fn keyboard(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
 fn behaviour(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
     widgets::title(ui, &app.theme, "Behaviour");
     ui.add_space(SPACE_SM);
-    let mut collapsed = app.sidebar_collapsed;
-    if widgets::switch(ui, &app.theme, &mut collapsed, "Icon-only sidebar").changed() {
-        actions.push(Action::ToggleSidebar);
-    }
     let mut reduce = app.reduce_motion;
-    if widgets::switch(ui, &app.theme, &mut reduce, "Reduce motion").changed() {
+    let motion = widgets::switch(ui, &app.theme, &mut reduce, "Reduce motion");
+    let motion = widgets::tip(
+        motion,
+        &app.theme,
+        "Panels, menus, tooltips and scrolling change at once instead of easing. Starts from Windows' Animation effects setting; video plays as it always does",
+        "",
+    );
+    if motion.changed() {
         actions.push(Action::ToggleMotion);
     }
     ui.add_space(SPACE_SM);
@@ -340,7 +345,7 @@ fn behaviour(app: &App, ui: &mut Ui, actions: &mut Vec<Action>) {
         widgets::muted(
             ui,
             &app.theme,
-            "clips analysed at once (each runs its own ffmpeg; more is faster on a strong machine)",
+            "Each runs its own ffmpeg: more is faster on a strong machine.",
         );
     });
     ui.add_space(super::theme::SPACE_MD);

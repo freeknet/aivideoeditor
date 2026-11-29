@@ -45,7 +45,9 @@ pub struct Config {
     /// Which page was open, by its stable name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<String>,
-    /// Whether the sidebar shows only icons.
+    /// Whether the sidebar shows only icons. The editor has had no sidebar
+    /// since the single-workspace layout; kept so older files still parse,
+    /// and no longer written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sidebar_collapsed: Option<bool>,
     /// Whether animations are switched off. Unset follows the operating

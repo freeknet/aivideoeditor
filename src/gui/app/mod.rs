@@ -160,8 +160,6 @@ pub enum Action {
     OpenSettings,
     /// Close the settings card.
     CloseSettings,
-    /// Collapse or expand the sidebar.
-    ToggleSidebar,
     /// Switch to the theme with this id.
     SetTheme(String),
     /// Switch animation off or back on.
@@ -233,8 +231,6 @@ pub enum Action {
 pub struct App {
     /// The page on screen.
     pub page: Page,
-    /// Whether the sidebar shows icons only.
-    pub sidebar_collapsed: bool,
     /// Whether the settings card is open.
     pub settings_open: bool,
     /// The palette everything is drawn in.
@@ -332,7 +328,6 @@ impl App {
                 .as_deref()
                 .and_then(Page::from_key)
                 .unwrap_or_default(),
-            sidebar_collapsed: config.sidebar_collapsed.unwrap_or(false),
             settings_open: false,
             theme,
             catalog,
@@ -467,7 +462,6 @@ impl App {
             Action::OpenSettings => self.settings_open = true,
             Action::CloseSettings => self.settings_open = false,
             Action::OpenCommands => self.commands.open(),
-            Action::ToggleSidebar => self.sidebar_collapsed = !self.sidebar_collapsed,
             Action::SetTheme(id) => self.theme = self.catalog.get(Some(&id)),
             Action::ToggleMotion => {
                 self.reduce_motion = !self.reduce_motion;
@@ -606,7 +600,6 @@ impl App {
     /// Copies what the user has chosen into the config, so it is saved.
     fn remember_choices(&mut self) {
         self.config.page = Some(self.page.key().to_string());
-        self.config.sidebar_collapsed = Some(self.sidebar_collapsed);
         self.config.theme = Some(self.theme.id.clone());
         self.config.keymap = Some(self.keymap.key().to_owned());
         self.layout.write(&mut self.config);
@@ -737,14 +730,22 @@ mod tests {
     }
 
     #[test]
-    fn toggling_the_sidebar_twice_restores_it() {
+    fn reduce_motion_is_saved_only_once_chosen() {
         let ctx = egui::Context::default();
         let mut app = app(&ctx);
-        let before = app.sidebar_collapsed;
-        app.apply(&ctx, Action::ToggleSidebar);
-        assert_ne!(app.sidebar_collapsed, before);
-        app.apply(&ctx, Action::ToggleSidebar);
-        assert_eq!(app.sidebar_collapsed, before);
+        app.remember_choices();
+        assert_eq!(
+            app.config.reduce_motion, None,
+            "unchosen, the operating system keeps deciding"
+        );
+        let before = app.reduce_motion;
+        app.apply(&ctx, Action::ToggleMotion);
+        assert_ne!(app.reduce_motion, before, "the toggle flips it");
+        assert_eq!(
+            app.config.reduce_motion,
+            Some(app.reduce_motion),
+            "and the choice is kept"
+        );
     }
 
     #[test]
