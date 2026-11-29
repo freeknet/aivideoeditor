@@ -151,7 +151,11 @@ pub fn draw(app: &mut App, ctx: &egui::Context, actions: &mut Vec<Action>) {
                     }
                     ui.add_space(SPACE_SM);
                     if matches.is_empty() {
-                        widgets::muted(ui, &theme, "No command matches.");
+                        widgets::muted(
+                            ui,
+                            &theme,
+                            "No command matches. Try another word, or Esc to close.",
+                        );
                     }
                     let first = state.selected.saturating_sub(VISIBLE - 1);
                     let shown: Vec<(usize, &Command<Action>)> = matches

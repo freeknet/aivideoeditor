@@ -350,8 +350,16 @@ pub(crate) fn draw(
                             "Open editor",
                         )
                     })
-                    .inner
-                    .hint("Captions keep running in the background");
+                    .inner;
+                let editor_keys = crate::gui::ui::keymap::command("go-shots")
+                    .map(|c| c.hint(ctx.keymap))
+                    .unwrap_or_default();
+                let open = widgets::tip(
+                    open,
+                    theme,
+                    "The workspace: shots, viewer, timeline. Captions keep running in the background",
+                    &editor_keys,
+                );
                 let open = widgets::why_disabled(open, "Unlocks when indexing finishes").clicked();
                 if open {
                     ctx.actions.push(Action::Go(Page::Review));
