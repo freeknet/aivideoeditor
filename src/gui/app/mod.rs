@@ -428,6 +428,9 @@ impl App {
             Action::FocusRegion(region) => {
                 self.home = false;
                 self.layout.set_open(region, true);
+                // The region's keys answer from now on, as after a click
+                // in it, without the pointer having to rest on it.
+                ui::workspace::focus_panel(ctx, region.key());
             }
             Action::StageSelection => {
                 if !self.selection.is_empty() {

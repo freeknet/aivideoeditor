@@ -369,7 +369,9 @@ fn body(
 
     let pointer_here = ui
         .input(|i| i.pointer.hover_pos())
-        .is_some_and(|p| page.contains(p));
+        .is_some_and(|p| page.contains(p))
+        // or the browser is the focused panel (clicked, tabbed into, Shift+1).
+        || crate::gui::ui::workspace::panel_focused(ui.ctx(), "browser");
     if pointer_here && ctx.keys_free(ui) {
         keys(ctx, state, ui, map, edits);
     }

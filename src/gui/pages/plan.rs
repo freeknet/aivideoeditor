@@ -713,7 +713,10 @@ impl State {
 /// Draws the timeline into its panel.
 pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut egui::Ui) {
     let keys_free = ctx.keys_free(ui);
-    let hovered = ui.ui_contains_pointer();
+    // The timeline's keys answer while the pointer is over it or while it is
+    // the focused panel (clicked, tabbed into, or Shift+3).
+    let hovered =
+        ui.ui_contains_pointer() || crate::gui::ui::workspace::panel_focused(ui.ctx(), "timeline");
     let preset = ctx.keymap;
     let PageCtx {
         theme: palette,

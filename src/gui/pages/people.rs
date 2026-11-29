@@ -161,7 +161,10 @@ pub(crate) fn draw(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui) {
         super::no_project(ctx, ui);
         return;
     }
-    let hot = ui.rect_contains_pointer(ui.max_rect());
+    // Keys answer under the pointer, or while the browser is the focused
+    // panel (clicked, tabbed into, or Shift+1).
+    let hot = ui.rect_contains_pointer(ui.max_rect())
+        || crate::gui::ui::workspace::panel_focused(ui.ctx(), "browser");
     let mut ops = Vec::new();
     keys(ctx, state, ui, hot, &mut ops);
     toolbar(ctx, state, ui, &mut ops);

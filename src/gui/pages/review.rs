@@ -354,6 +354,9 @@ pub(crate) struct State {
     reveal: bool,
     /// The last click landed outside the tab: its keys are off.
     inactive: bool,
+    /// The workspace's focus changes seen so far
+    /// ([`crate::gui::ui::workspace::claims`]).
+    claims: u64,
     scroll_y: f32,
     view_h: f32,
     columns: usize,
@@ -632,8 +635,16 @@ fn body(
     Some(opts_changed)
 }
 
-/// Turns the tab's keys off after a click elsewhere, on after one inside.
+/// Turns the tab's keys off after a click elsewhere, on after one inside;
+/// and on when the keyboard brings the browser forward (Tab into it,
+/// Shift+1), off when it takes another panel.
 fn track_focus(state: &mut State, ui: &egui::Ui) {
+    use crate::gui::ui::workspace;
+    let claims = workspace::claims(ui.ctx());
+    if claims != state.claims {
+        state.claims = claims;
+        state.inactive = !workspace::panel_focused(ui.ctx(), "browser");
+    }
     let area = ui.max_rect();
     let pressed = ui.input(|i| {
         i.pointer

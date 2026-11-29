@@ -137,11 +137,19 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
     let mut sizes = app.layout.sizes();
     let egui_ctx = ui.ctx().clone();
 
+    // The panels are laid out outside in (chat, timeline, export,
+    // inspector, browser, viewer), as egui's panels must be, but filled in
+    // reading order (chat, browser, viewer, inspector, export, timeline):
+    // the keyboard's Tab order is the order widgets are drawn, so it then
+    // runs down the window the way the eye does instead of jumping from the
+    // chat to the timeline and back up.
+
     // The chat: full height, leftmost.
     let window = ui.available_rect_before_wrap().width();
+    let mut chat = None;
     if folds.chat {
         let width = layout::span(sizes.chat, window, layout::MIN_CHAT);
-        let dragged = split(
+        let (dragged, rect) = split(
             ui,
             Side::Left,
             ("chat", mode),
@@ -151,27 +159,29 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
             true,
             panel_frame(app, &egui_ctx, "chat"),
             "chat",
-            |ui| {
-                let mut ctx = page_ctx!(app, actions, blocked);
-                crate::gui::assistant::panel(&mut ctx, &mut app.pages.assistant, ui);
-            },
         );
+        fill(ui, rect, "chat", |ui| {
+            let mut ctx = page_ctx!(app, actions, blocked);
+            crate::gui::assistant::panel(&mut ctx, &mut app.pages.assistant, ui);
+        });
         if let Some(width) = dragged {
             sizes.chat = width / window;
         }
+        chat = Some(rect);
     } else {
-        rail(app, ui, Region::Chat, actions);
+        let rect = rail_panel(ui, Region::Chat);
+        rail_button(app, ui, rect, Region::Chat, actions);
     }
 
     // The timeline, under browser, viewer and inspector but not the chat.
     let editor = ui.available_rect_before_wrap();
-    if folds.timeline {
+    let timeline = if folds.timeline {
         let range = Rangef::new(
             layout::MIN_TIMELINE.min(editor.height()),
             (editor.height() * 0.7).max(layout::MIN_TIMELINE.min(editor.height())),
         );
         let height = (sizes.timeline * editor.height()).clamp(range.min, range.max);
-        let dragged = split(
+        let (dragged, rect) = split(
             ui,
             Side::Bottom,
             ("timeline", mode),
@@ -181,59 +191,41 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
             true,
             panel_frame(app, &egui_ctx, "timeline"),
             "timeline",
-            |ui| {
-                let mut ctx = page_ctx!(app, actions, blocked);
-                crate::gui::pages::plan::draw(&mut ctx, &mut app.pages.plan, ui);
-            },
         );
         if let Some(height) = dragged {
             sizes.timeline = height / editor.height();
         }
+        Body::Panel(rect)
     } else {
-        rail(app, ui, Region::Timeline, actions);
-    }
+        Body::Rail(rail_panel(ui, Region::Timeline))
+    };
 
-    if app.export_open {
+    let export = app.export_open.then(|| {
         let shown = egui::Panel::right("export")
             .resizable(true)
             .default_size(EXPORT_WIDTH)
             .frame(panel_frame(app, &egui_ctx, "export"))
             .show(ui, |ui| {
-                ui.multiply_opacity(super::motion::appearing(
-                    ui.ctx(),
-                    egui::Id::unique(("panel-in", "export")),
-                ));
-                theme::on_surface(ui, Surface::Panel, |ui| {
-                    let theme = app.theme.clone();
-                    let keys = super::keymap::command("export")
-                        .map(|command| command.hint(app.keymap))
-                        .unwrap_or_default();
-                    widgets::panel_header(ui, &theme, "Export", |ui| {
-                        if widgets::icon_btn(ui, &theme, icons::X, "Close export", &keys).clicked()
-                        {
-                            app.export_open = false;
-                        }
-                    });
-                    ui.add_space(SPACE_XS);
-                    let mut ctx = page_ctx!(app, actions, blocked);
-                    crate::gui::pages::deliver::draw(&mut ctx, &mut app.pages.deliver, ui);
-                });
+                let rect = ui.max_rect();
+                ui.advance_cursor_after_rect(rect);
+                rect
             });
         claim_focus(&egui_ctx, "export", shown.response.rect);
-    }
+        shown.inner
+    });
 
     // The upper row: inspector right, browser left, viewer between. In the
     // Vertical view the sides are whatever leaves the viewer a 9:16 column.
     let upper = ui.available_rect_before_wrap();
     let vertical = mode == ViewMode::Vertical;
     let side = layout::vertical_sides(upper.width(), upper.height());
-    if folds.inspector {
+    let inspector = folds.inspector.then(|| {
         let width = if vertical {
             side
         } else {
             layout::span(sizes.inspector, editor.width(), layout::MIN_INSPECTOR)
         };
-        let dragged = split(
+        let (dragged, rect) = split(
             ui,
             Side::Right,
             ("inspector", mode),
@@ -243,22 +235,19 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
             !vertical,
             panel_frame(app, &egui_ctx, "inspector"),
             "inspector",
-            |ui| {
-                let mut ctx = page_ctx!(app, actions, blocked);
-                crate::gui::pages::inspector::draw(&mut ctx, &mut app.pages.inspector, ui);
-            },
         );
         if let Some(width) = dragged.filter(|_| !vertical) {
             sizes.inspector = width / editor.width();
         }
-    }
-    if folds.browser {
+        rect
+    });
+    let browser_rect = folds.browser.then(|| {
         let width = if vertical {
             side
         } else {
             layout::span(sizes.browser, editor.width(), layout::MIN_BROWSER)
         };
-        let dragged = split(
+        let (dragged, rect) = split(
             ui,
             Side::Left,
             ("browser", mode),
@@ -268,61 +257,115 @@ pub fn draw(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool
             !vertical,
             panel_frame(app, &egui_ctx, "browser"),
             "browser",
-            |ui| browser(app, ui, actions, blocked),
         );
         if let Some(width) = dragged.filter(|_| !vertical) {
             sizes.browser = width / editor.width();
         }
-    }
+        rect
+    });
     let shown = egui::CentralPanel::default()
         .frame(panel_frame(app, &egui_ctx, "viewer"))
         .show(ui, |ui| {
-            theme::on_surface(ui, Surface::Content, |ui| {
-                let panel = ui.max_rect().expand(theme::PANEL_INSET);
-                {
-                    let mut ctx = page_ctx!(app, actions, blocked);
-                    crate::gui::pages::viewer::draw(&mut ctx, &mut app.pages.viewer, ui);
-                }
-                // A folded browser or inspector leaves no rail: a glass button
-                // floats in the viewer's top corner instead, as in Selects.
-                let inset = theme::SPACE_XS + 2.0;
-                let theme = app.theme.clone();
-                if !folds.browser {
-                    let keys = command_keys(app, Region::Browser);
-                    if widgets::glass_button(
-                        ui,
-                        &theme,
-                        panel.left_top() + egui::vec2(inset, inset),
-                        icons::PANEL_LEFT,
-                        Region::Browser.label(),
-                        widgets::IconSide::Leading,
-                        &keys,
-                    )
-                    .clicked()
-                    {
-                        actions.push(Action::TogglePanel(Region::Browser));
-                    }
-                }
-                if !folds.inspector {
-                    let keys = command_keys(app, Region::Inspector);
-                    if widgets::glass_button(
-                        ui,
-                        &theme,
-                        panel.right_top() + egui::vec2(-inset, inset),
-                        icons::PANEL_RIGHT,
-                        Region::Inspector.label(),
-                        widgets::IconSide::Trailing,
-                        &keys,
-                    )
-                    .clicked()
-                    {
-                        actions.push(Action::TogglePanel(Region::Inspector));
-                    }
-                }
-            });
+            let rect = ui.max_rect();
+            ui.advance_cursor_after_rect(rect);
+            rect
         });
     claim_focus(&egui_ctx, "viewer", shown.response.rect);
+    let viewer = shown.inner;
 
+    // Now the contents, in reading order.
+    if let Some(rect) = browser_rect {
+        fill(ui, rect, "browser", |ui| browser(app, ui, actions, blocked));
+    }
+    let mut body = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("panel-body", "viewer"))
+            .max_rect(viewer)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    body.shrink_clip_rect(viewer.expand(theme::PANEL_INSET));
+    theme::on_surface(&mut body, Surface::Content, |ui| {
+        let panel = ui.max_rect().expand(theme::PANEL_INSET);
+        {
+            let mut ctx = page_ctx!(app, actions, blocked);
+            crate::gui::pages::viewer::draw(&mut ctx, &mut app.pages.viewer, ui);
+        }
+        // A folded browser or inspector leaves no rail: a glass button
+        // floats in the viewer's top corner instead, as in Selects.
+        let inset = theme::SPACE_XS + 2.0;
+        let theme = app.theme.clone();
+        if !folds.browser {
+            let keys = command_keys(app, Region::Browser);
+            if widgets::glass_button(
+                ui,
+                &theme,
+                panel.left_top() + egui::vec2(inset, inset),
+                icons::PANEL_LEFT,
+                Region::Browser.label(),
+                widgets::IconSide::Leading,
+                &keys,
+            )
+            .clicked()
+            {
+                actions.push(Action::TogglePanel(Region::Browser));
+            }
+        }
+        if !folds.inspector {
+            let keys = command_keys(app, Region::Inspector);
+            if widgets::glass_button(
+                ui,
+                &theme,
+                panel.right_top() + egui::vec2(-inset, inset),
+                icons::PANEL_RIGHT,
+                Region::Inspector.label(),
+                widgets::IconSide::Trailing,
+                &keys,
+            )
+            .clicked()
+            {
+                actions.push(Action::TogglePanel(Region::Inspector));
+            }
+        }
+    });
+    if let Some(rect) = inspector {
+        fill(ui, rect, "inspector", |ui| {
+            let mut ctx = page_ctx!(app, actions, blocked);
+            crate::gui::pages::inspector::draw(&mut ctx, &mut app.pages.inspector, ui);
+        });
+    }
+    if let Some(rect) = export {
+        fill(ui, rect, "export", |ui| {
+            let theme = app.theme.clone();
+            let keys = super::keymap::command("export")
+                .map(|command| command.hint(app.keymap))
+                .unwrap_or_default();
+            widgets::panel_header(ui, &theme, "Export", |ui| {
+                if widgets::icon_btn(ui, &theme, icons::X, "Close export", &keys).clicked() {
+                    app.export_open = false;
+                }
+            });
+            ui.add_space(SPACE_XS);
+            let mut ctx = page_ctx!(app, actions, blocked);
+            crate::gui::pages::deliver::draw(&mut ctx, &mut app.pages.deliver, ui);
+        });
+    }
+    match timeline {
+        Body::Panel(rect) => fill(ui, rect, "timeline", |ui| {
+            let mut ctx = page_ctx!(app, actions, blocked);
+            crate::gui::pages::plan::draw(&mut ctx, &mut app.pages.plan, ui);
+        }),
+        Body::Rail(rect) => rail_button(app, ui, rect, Region::Timeline, actions),
+    }
+
+    let mut panels = vec![("viewer", viewer)];
+    panels.extend(chat.map(|rect| ("chat", rect)));
+    panels.extend(browser_rect.map(|rect| ("browser", rect)));
+    panels.extend(inspector.map(|rect| ("inspector", rect)));
+    panels.extend(export.map(|rect| ("export", rect)));
+    if let Body::Panel(rect) = timeline {
+        panels.push(("timeline", rect));
+    }
+    follow_keyboard(&egui_ctx, &panels);
     if let Some(slot) = app.layout.sizes_mut()
         && sizes.is_valid()
     {
@@ -367,8 +410,10 @@ fn focus_id() -> egui::Id {
 }
 
 /// Whether the panel `key` (`"timeline"`, `"viewer"`, …) is the focused
-/// one: the panel that last received a pointer-down. Panels that paint a
-/// selection use it to pick Selects' key colour (focused) or white.
+/// one: the panel that last received a pointer-down, the keyboard focus
+/// (Tab) or a Shift+1…4. Panels that paint a selection use it to pick
+/// Selects' key colour (focused) or white, and a region whose keys would
+/// otherwise wait for the pointer to hover it reads them while focused.
 pub(crate) fn panel_focused(ctx: &egui::Context, key: &str) -> bool {
     ctx.data(|data| data.get_temp::<egui::Id>(focus_id())) == Some(egui::Id::unique(key))
 }
@@ -384,7 +429,7 @@ fn claim_focus(ctx: &egui::Context, key: &str, rect: egui::Rect) {
                 .is_some_and(|pos| rect.contains(pos))
     });
     if pressed {
-        ctx.data_mut(|data| data.insert_temp(focus_id(), egui::Id::unique(key)));
+        focus_panel(ctx, key);
     }
 }
 
@@ -402,7 +447,8 @@ fn limits(min: f32, total: f32) -> Rangef {
 }
 
 /// Shows a resizable panel on `side`, `size` points across, and returns
-/// its new size if the user dragged it this frame.
+/// its new size if the user dragged it this frame, with the rect its
+/// contents go in ([`fill`] draws them, once every panel is laid out).
 ///
 /// The id carries `total` (the parent's size), so a resized window starts
 /// the panel afresh from `size`: that is what keeps the split a fraction.
@@ -420,8 +466,7 @@ fn split(
     resizable: bool,
     frame: egui::Frame,
     key: &str,
-    add: impl FnOnce(&mut Ui),
-) -> Option<f32> {
+) -> (Option<f32>, egui::Rect) {
     let id = (salt, total.round() as i64);
     let panel = match side {
         Side::Left => egui::Panel::left(id),
@@ -433,58 +478,126 @@ fn split(
     } else {
         panel.resizable(false).exact_size(size)
     };
-    // The region draws into a child fenced to the panel's own rect: egui
-    // grows a panel to fit whatever its contents ask for, and a region that
-    // fills "all available height" would otherwise ratchet its panel up to
-    // the maximum and be taken for a drag.
+    // The panel holds nothing yet: egui grows a panel to fit whatever its
+    // contents ask for, and a region that fills "all available height"
+    // would otherwise ratchet its panel up to the maximum and be taken for
+    // a drag. The contents go into a child fenced to this rect.
     let shown = panel.frame(frame).show(ui, |ui| {
         let rect = ui.max_rect();
-        let mut fenced = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(Layout::top_down(Align::Min)),
-        );
-        // Clipped to the panel, inset included, so a panel header can
-        // bleed across the inset to the panel's edges.
-        fenced.shrink_clip_rect(rect.expand(theme::PANEL_INSET));
-        // An unfolded panel's contents fade in rather than pop; the panel's
-        // surface itself is there at once, so nothing slides or reflows.
-        fenced.multiply_opacity(super::motion::appearing(
-            fenced.ctx(),
-            egui::Id::unique(("panel-in", key)),
-        ));
-        theme::on_surface(&mut fenced, region_of(key), add);
         ui.advance_cursor_after_rect(rect);
+        rect
     });
     claim_focus(ui.ctx(), key, shown.response.rect);
     let got = match side {
         Side::Left | Side::Right => shown.response.rect.width(),
         Side::Bottom => shown.response.rect.height(),
     };
-    ((got - size).abs() > 0.5 && got > 0.0).then_some(got)
+    (
+        ((got - size).abs() > 0.5 && got > 0.0).then_some(got),
+        shown.inner,
+    )
 }
 
-/// A folded panel's rail: its name, read down the rail (or across, for the
-/// timeline); a click unfolds it.
-fn rail(app: &App, ui: &mut Ui, region: Region, actions: &mut Vec<Action>) {
+/// Draws a docked panel's contents into `rect`, the space [`split`] (or the
+/// export panel) laid out for them.
+fn fill(ui: &mut Ui, rect: egui::Rect, key: &str, add: impl FnOnce(&mut Ui)) {
+    let mut fenced = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("panel-body", key))
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    // Clipped to the panel, inset included, so a panel header can
+    // bleed across the inset to the panel's edges.
+    fenced.shrink_clip_rect(rect.expand(theme::PANEL_INSET));
+    // An unfolded panel's contents fade in rather than pop; the panel's
+    // surface itself is there at once, so nothing slides or reflows.
+    fenced.multiply_opacity(super::motion::appearing(
+        fenced.ctx(),
+        egui::Id::unique(("panel-in", key)),
+    ));
+    theme::on_surface(&mut fenced, region_of(key), add);
+}
+
+/// What the timeline's slot holds this frame.
+#[derive(Clone, Copy)]
+enum Body {
+    /// The unfolded timeline, its contents to go in this rect.
+    Panel(egui::Rect),
+    /// The folded timeline's rail.
+    Rail(egui::Rect),
+}
+
+/// Where the keyboard focus was last frame, to tell when it moves.
+fn keyboard_id() -> egui::Id {
+    egui::Id::unique("workspace-keyboard-focus")
+}
+
+/// Makes the panel the keyboard focus moved into the focused one, as a
+/// press in it would: tabbing into the timeline wakes its keys just as a
+/// click on it does.
+fn follow_keyboard(ctx: &egui::Context, panels: &[(&str, egui::Rect)]) {
+    let now = ctx.memory(egui::Memory::focused);
+    let before = ctx.data(|data| data.get_temp::<egui::Id>(keyboard_id()));
+    if now == before {
+        return;
+    }
+    ctx.data_mut(|data| {
+        if let Some(id) = now {
+            data.insert_temp(keyboard_id(), id);
+        } else {
+            data.remove::<egui::Id>(keyboard_id());
+        }
+    });
+    let Some(at) = now
+        .and_then(|id| ctx.read_response(id))
+        .map(|response| response.rect.center())
+    else {
+        return;
+    };
+    if let Some((key, _)) = panels.iter().find(|(_, rect)| rect.contains(at)) {
+        focus_panel(ctx, key);
+    }
+}
+
+/// Makes the panel `key` the focused one, whatever the pointer did.
+pub(crate) fn focus_panel(ctx: &egui::Context, key: &str) {
+    ctx.data_mut(|data| data.insert_temp(focus_id(), egui::Id::unique(key)));
+    let serial = claims(ctx).wrapping_add(1);
+    ctx.data_mut(|data| data.insert_temp(claims_id(), serial));
+}
+
+/// Where the count of focus changes is kept.
+fn claims_id() -> egui::Id {
+    egui::Id::unique("workspace-focus-claims")
+}
+
+/// How many times a panel has been made the focused one: a region that
+/// keeps its own idea of whether its keys are on compares it with the
+/// count it last saw, to follow every change, by pointer or keyboard.
+pub(crate) fn claims(ctx: &egui::Context) -> u64 {
+    ctx.data(|data| data.get_temp::<u64>(claims_id()))
+        .unwrap_or_default()
+}
+
+/// A folded panel's rail, laid out: the rect its button goes in
+/// ([`rail_button`]).
+fn rail_panel(ui: &mut Ui, region: Region) -> egui::Rect {
     let id = ("rail", region.key());
     let panel = match region {
         Region::Chat | Region::Browser => egui::Panel::left(id),
         Region::Inspector => egui::Panel::right(id),
         Region::Timeline => egui::Panel::bottom(id),
     };
-    let keys = super::keymap::command(region.toggle_command())
-        .map(|command| command.hint(app.keymap))
-        .unwrap_or_default();
-    let hint = if keys.is_empty() {
-        format!("Show the {}", region.label().to_lowercase())
-    } else {
-        format!("Show the {} ({keys})", region.label().to_lowercase())
+    let reserve = |ui: &mut Ui| {
+        let rect = ui.max_rect();
+        ui.advance_cursor_after_rect(rect);
+        rect
     };
     if region == Region::Chat {
         // Selects' folded chat: a 44 px rail holding one 32 px icon
         // button, 8 px from the top; no label.
-        panel
+        return panel
             .exact_size(theme::CHAT_RAIL)
             .resizable(false)
             .frame(
@@ -497,40 +610,68 @@ fn rail(app: &App, ui: &mut Ui, region: Region, actions: &mut Vec<Action>) {
                         bottom: 0,
                     }),
             )
-            .show(ui, |ui| {
-                ui.vertical_centered(|ui| {
-                    let open = widgets::icon_toggle_sized(
-                        ui,
-                        &app.theme,
-                        icons::MESSAGE_SQUARE,
-                        "Assistant",
-                        &keys,
-                        false,
-                        theme::SPACE_XL + theme::SPACE_SM,
-                    );
-                    if open.clicked() {
-                        actions.push(Action::TogglePanel(region));
-                    }
-                });
-            });
-        return;
+            .show(ui, reserve)
+            .inner;
     }
-    let side = match region {
-        Region::Timeline => widgets::RailSide::Horizontal,
-        Region::Chat | Region::Browser | Region::Inspector => widgets::RailSide::Vertical,
-    };
     panel
         .exact_size(layout::RAIL)
         .resizable(false)
         .frame(egui::Frame::new().fill(theme::surface(ui.ctx(), Surface::Panel)))
-        .show(ui, |ui| {
-            if widgets::rail(ui, &app.theme, region.label(), &hint, side).clicked() {
+        .show(ui, reserve)
+        .inner
+}
+
+/// A folded panel's rail button, in the rect [`rail_panel`] laid out: its
+/// name, read down the rail (or across, for the timeline); a click
+/// unfolds it.
+fn rail_button(
+    app: &App,
+    ui: &mut Ui,
+    rect: egui::Rect,
+    region: Region,
+    actions: &mut Vec<Action>,
+) {
+    let keys = super::keymap::command(region.toggle_command())
+        .map(|command| command.hint(app.keymap))
+        .unwrap_or_default();
+    let mut ui = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt(("rail", region.key()))
+            .max_rect(rect)
+            .layout(Layout::top_down(Align::Min)),
+    );
+    if region == Region::Chat {
+        ui.vertical_centered(|ui| {
+            let open = widgets::icon_toggle_sized(
+                ui,
+                &app.theme,
+                icons::MESSAGE_SQUARE,
+                "Assistant",
+                &keys,
+                false,
+                theme::SPACE_XL + theme::SPACE_SM,
+            );
+            if open.clicked() {
                 actions.push(Action::TogglePanel(region));
             }
         });
+        return;
+    }
+    let hint = if keys.is_empty() {
+        format!("Show the {}", region.label().to_lowercase())
+    } else {
+        format!("Show the {} ({keys})", region.label().to_lowercase())
+    };
+    let side = match region {
+        Region::Timeline => widgets::RailSide::Horizontal,
+        Region::Chat | Region::Browser | Region::Inspector => widgets::RailSide::Vertical,
+    };
+    if widgets::rail(&mut ui, &app.theme, region.label(), &hint, side).clicked() {
+        actions.push(Action::TogglePanel(region));
+    }
 }
 
-/// The browser: its tab strip with a fold button, then the open tab.
+// The browser: its tab strip with a fold button, then the open tab.
 fn browser(app: &mut App, ui: &mut Ui, actions: &mut Vec<Action>, blocked: bool) {
     let theme = app.theme.clone();
     let tabs: Vec<(BrowserTab, &str)> = BrowserTab::ALL
