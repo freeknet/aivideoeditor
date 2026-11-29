@@ -622,6 +622,12 @@ fn list(ctx: &mut PageCtx<'_>, state: &mut State, ui: &mut Ui, new_keys: &str) {
                 rows.iter().zip(&asked).zip(&shown.items).enumerate()
             {
                 let active = current.as_ref().is_some_and(|c| c.id == meta.id);
+                // The row cuts a long title short; the tooltip gives it whole.
+                let response = if renaming == Some(at) {
+                    response.clone()
+                } else {
+                    widgets::tip(response.clone(), theme, &meta.title, "")
+                };
                 let picked = asked.get().or_else(|| {
                     (renaming != Some(at) && (idle || active) && response.clicked())
                         .then_some(RowAction::Open)
