@@ -113,7 +113,7 @@ fn left(app: &App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>) {
         theme,
         icons::HOME,
         "Home: the project, its pipeline and recent projects",
-        "",
+        &keys("go-home", app),
         app.home,
     );
     if home.clicked() {
@@ -157,7 +157,7 @@ fn right(app: &mut App, ui: &mut Ui, theme: &Palette, actions: &mut Vec<Action>)
         ui,
         theme,
         icons::SETTINGS_2,
-        "Preferences",
+        "Settings",
         &keys("settings", app),
         false,
     )
